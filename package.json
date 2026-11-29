@@ -3,7 +3,7 @@
   "displayName": "Daily Notes",
   "icon": "icon.png",
   "description": "Write daily notes using VS Code.",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "engines": {
     "vscode": "^1.90.0"
   },

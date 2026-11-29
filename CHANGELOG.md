@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3 (2026-11-29)
+
+- Count Chinese, English, and mixed text faster. Reuse counts from unchanged text and move exceptionally large dictionary-based counts to a background thread.
+- Skip redundant status bar refreshes while editing.
+- Speed up Previous Note and Next Note with a note index. Process rapid navigation in order and keep the final note in Markdown preview when starting there.
+- Reduce local Git overhead when checking for notebook changes and preparing a commit.
+
 ## 1.0.2 (2026-11-29)
 
 - Use `.` as the notebook path in a single-folder workspace so settings can travel across machines. The setup wizard saves this portable path when the notebook is the only workspace folder.
