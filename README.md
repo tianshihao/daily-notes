@@ -34,7 +34,7 @@ The filename starts with the local calendar date on which the period begins. Wee
 
 Use **Daily Notes: Insert Timestamp** to mark an entry.
 
-From a dated note in the notebook root, use **Daily Notes: Previous Note** or **Daily Notes: Next Note** to jump between existing notes of the same period. Both commands skip missing notes and preserve Markdown preview. Use **Daily Notes: Open Same Day Last Year** to open the existing daily note for the same month and day in the previous year.
+From a dated note in the notebook root, use **Daily Notes: Open Previous Note** or **Daily Notes: Open Next Note** to jump between existing notes of the same period. Both commands skip missing notes and preserve Markdown preview. Use **Daily Notes: Open Same Day Last Year** to open the existing daily note for the same month and day in the previous year.
 
 If setup prompts again, open the notebook folder itself in VS Code and set `dailyNotes.notebookPath` to `.` in **Workspace Settings**. Setup also saves `.` when the notebook is the only workspace folder, so the configuration can travel with it across machines. In a multi-root workspace, enter the absolute path of the notebook's workspace folder.
 

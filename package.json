@@ -69,12 +69,12 @@
       },
       {
         "command": "daily-notes.previousDailyNote",
-        "title": "Previous Note",
+        "title": "Open Previous Note",
         "category": "Daily Notes"
       },
       {
         "command": "daily-notes.nextDailyNote",
-        "title": "Next Note",
+        "title": "Open Next Note",
         "category": "Daily Notes"
       },
       {
