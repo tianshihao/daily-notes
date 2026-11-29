@@ -3,7 +3,7 @@ import * as path from "node:path";
 import type { ParseError } from "jsonc-parser";
 import * as vscode from "vscode";
 import { configManager } from "../config_manager/config_manager";
-import { findWorkspaceDirectory } from "../utils/filesystem";
+import { findWorkspaceDirectory, matchWorkspaceDirectory } from "../utils/filesystem";
 import { Logger } from "../utils/logger";
 
 interface NotebookFolder {
@@ -39,7 +39,11 @@ export async function setUpNotebook(): Promise<string | undefined> {
     }
 
     await addNotebookToWorkspace(notebook.path);
-    await configManager.update("notebookPath", notebook.path, vscode.ConfigurationTarget.Workspace);
+    const folders = vscode.workspace.workspaceFolders;
+    const notebookPath = folders?.length === 1 && matchWorkspaceDirectory(notebook.path, folders)
+      ? "."
+      : notebook.path;
+    await configManager.update("notebookPath", notebookPath, vscode.ConfigurationTarget.Workspace);
     await configManager.update("notebookName", notebook.name, vscode.ConfigurationTarget.Workspace);
     return notebook.path;
   } catch (error) {
@@ -133,7 +137,7 @@ export async function saveNotebookFolderSettings(notebook: NotebookFolder): Prom
   }
 
   const options = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
-  const withPath = applyEdits(original, modify(original, ["dailyNotes.notebookPath"], notebook.path, options));
+  const withPath = applyEdits(original, modify(original, ["dailyNotes.notebookPath"], ".", options));
   const contents = applyEdits(withPath, modify(withPath, ["dailyNotes.notebookName"], notebook.name, options));
   await fs.mkdir(directory, { recursive: true });
   await fs.writeFile(filename, contents);

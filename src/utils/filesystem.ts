@@ -17,6 +17,9 @@ export function matchWorkspaceDirectory(
   directory: string,
   folders: readonly vscode.WorkspaceFolder[] | undefined = vscode.workspace.workspaceFolders
 ): vscode.WorkspaceFolder | undefined {
+  if (directory === ".") {
+    return folders?.length === 1 ? folders[0] : undefined;
+  }
   if (!path.isAbsolute(directory)) {
     return undefined;
   }

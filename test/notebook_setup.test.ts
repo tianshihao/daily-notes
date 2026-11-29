@@ -18,10 +18,10 @@ suite("Notebook folder settings", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  test("creates folder settings before opening a notebook in a new window", async () => {
+  test("creates portable folder settings before opening a notebook in a new window", async () => {
     await saveNotebookFolderSettings({ path: directory, name: "Journal" });
     assert.deepEqual(parse(await readFile(settings, "utf8")), {
-      "dailyNotes.notebookPath": directory,
+      "dailyNotes.notebookPath": ".",
       "dailyNotes.notebookName": "Journal",
     });
   });

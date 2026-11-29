@@ -24,7 +24,7 @@ suite("Daily note navigation", function () {
     ]);
     const config = vscode.workspace.getConfiguration("dailyNotes");
     originalNotebookPath = config.inspect<string>("notebookPath")?.workspaceValue;
-    await config.update("notebookPath", folder.uri.fsPath, target);
+    await config.update("notebookPath", ".", target);
   });
 
   suiteTeardown(async () => {

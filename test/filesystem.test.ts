@@ -25,7 +25,7 @@ suite("Filesystem", () => {
     }
   });
 
-  test("resolves only an existing absolute workspace root", async () => {
+  test("resolves an existing absolute workspace root", async () => {
     const notebook = path.join(root, "notes");
     const child = path.join(notebook, "archive");
     mkdirSync(child, { recursive: true });
@@ -40,6 +40,17 @@ suite("Filesystem", () => {
     assert.equal(await findWorkspaceDirectory("", folders), undefined);
     rmSync(notebook, { recursive: true });
     assert.equal(await findWorkspaceDirectory(notebook, folders), undefined);
+  });
+
+  test("resolves a dot only when the workspace has one existing root", async () => {
+    const notebook = { uri: vscode.Uri.file(root), name: "notes", index: 0 };
+    const other = { uri: vscode.Uri.file(path.join(root, "other")), name: "other", index: 1 };
+
+    assert.equal(await findWorkspaceDirectory(".", [notebook]), notebook);
+    assert.equal(await findWorkspaceDirectory(".", [notebook, other]), undefined);
+    assert.equal(await findWorkspaceDirectory(".", []), undefined);
+    assert.equal(await findWorkspaceDirectory(".", [other]), undefined);
+    assert.equal(await findWorkspaceDirectory("notes", [notebook]), undefined);
   });
 
   test("checks URI origin and complete directory components", () => {

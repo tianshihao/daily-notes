@@ -175,7 +175,7 @@
         "dailyNotes.notebookPath": {
           "type": "string",
           "default": "",
-          "description": "The directory where daily notes are stored."
+          "description": "Use '.' for the root of a single-folder workspace, or enter the absolute path of an open workspace folder."
         },
         "dailyNotes.showDocumentStats": {
           "type": "boolean",
