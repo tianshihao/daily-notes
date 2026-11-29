@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 (2026-11-29)
+
+- Use `.` as the notebook path in a single-folder workspace so settings can travel across machines. The setup wizard saves this portable path when the notebook is the only workspace folder.
+- Click the Git status entry to open a **Commit** and **Sync** menu when Git is enabled. Document statistics have a separate click target for settings.
+- Find adjacent-note commands in the Command Palette as **Open Previous Note** and **Open Next Note**.
+
 ## 1.0.1 (2026-11-28)
 
 - Reduce activation work by loading dependencies on demand and checking notebook paths asynchronously.
