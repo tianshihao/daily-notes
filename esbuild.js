@@ -25,16 +25,17 @@ const esbuildProblemMatcherPlugin = {
 
 async function main() {
 	const ctx = await esbuild.context({
-		entryPoints: [
-			'src/extension.ts'
-		],
+		entryPoints: {
+			extension: 'src/extension.ts',
+			word_count_worker: 'src/document_analysis/word_count_worker.ts',
+		},
 		bundle: true,
 		format: 'cjs',
 		minify: production,
 		sourcemap: !production,
 		sourcesContent: false,
 		platform: 'node',
-		outfile: 'dist/extension.js',
+		outdir: 'dist',
 		external: ['vscode'],
 		// The UMD entry loads its internal modules through a dynamic require.
 		alias: { 'jsonc-parser': 'jsonc-parser/lib/esm/main.js' },

@@ -115,14 +115,48 @@ suite("Document analysis", () => {
     }
   });
 
-  test("counts edits inside words and around supplementary Han in a long unbroken line", async () => {
-    const prefix = "汉".repeat(10000) + "𠮷";
-    const document = await openNote(prefix + "can t𠮷尾");
+  test("recounts only the changed span when further edits arrive after a large paste", async () => {
+    const document = await openNote(Array(1200).fill("untouched words").join("\n"));
+    const tracked = new DocumentAnalyzer();
+    const reads: number[] = [];
+    const counted = {
+      get version() { return document.version; },
+      get lineCount() { return document.lineCount; },
+      lineAt(index: number) {
+        reads.push(index);
+        return document.lineAt(index);
+      },
+    } as vscode.TextDocument;
+    assert.equal(tracked.analyze(counted, false).wordCount, 2400);
+    reads.length = 0;
+    const listener = vscode.workspace.onDidChangeTextDocument(event => {
+      if (event.document === document) {
+        tracked.recordChanges({ ...event, document: counted });
+      }
+    });
+    try {
+      await editNote(document, vscode.TextEdit.insert(new vscode.Position(500, 0), "新词\n".repeat(300)));
+      await editNote(document, vscode.TextEdit.replace(document.lineAt(490).range, "one"));
+      await editNote(document, vscode.TextEdit.replace(document.lineAt(850).range, "four new words here"));
+      assert.deepEqual(reads, []);
+      assert.equal(tracked.analyze(counted, false).wordCount, 3001);
+      assert.deepEqual(reads, Array.from({ length: 361 }, (_, index) => 490 + index));
+    } finally {
+      listener.dispose();
+    }
+  });
+
+  test("updates a long line within a multiline note using local word context", async () => {
+    const prefix = "汉".repeat(60000) + "𠮷";
+    const document = await openNote("Before\n" + prefix + "can t𠮷尾\nAfter");
     const tracked = new DocumentAnalyzer();
     const initial = tracked.analyze(document).wordCount;
     const listener = trackChanges(document, tracked);
     async function replace(start: number, end: number, text: string, difference: number) {
-      await editNote(document, vscode.TextEdit.replace(new vscode.Range(0, prefix.length + start, 0, prefix.length + end), text));
+      await editNote(document, vscode.TextEdit.replace(new vscode.Range(1, prefix.length + start, 1, prefix.length + end), text));
+      if (!text.includes("<")) {
+        assert.equal(tracked.prepare(document, new AbortController().signal), undefined);
+      }
       const result = tracked.analyze(document);
       assert.equal(result.wordCount, initial + difference);
       assert.deepEqual(result, new DocumentAnalyzer().analyze(document));
