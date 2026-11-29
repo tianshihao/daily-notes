@@ -1,6 +1,7 @@
 import { createNoteContent, openNoteTemplate } from "./notes/templates";
 import { setUpNotebook } from "./notes/notebook_setup";
 import { getNotePeriod, notePeriodFromFilename, type NotePeriod } from "./notes/period";
+import { NoteIndex, type AdjacentDirection } from "./notes/note_index";
 import { configManager } from "./config_manager/config_manager";
 import { GitService } from "./git_service/git_service";
 import { Logger } from "./utils/logger";
@@ -12,8 +13,11 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 
+type NoteDirection = AdjacentDirection | "lastYear";
+
 export async function activate(context: vscode.ExtensionContext) {
   const git = new GitService();
+  const noteIndex = new NoteIndex();
   let statusBar: NotebookStatusBar | undefined;
   let folder: vscode.WorkspaceFolder | undefined;
   let activeNote: vscode.TextDocument | undefined;
@@ -21,6 +25,36 @@ export async function activate(context: vscode.ExtensionContext) {
   let editorCheck = 0;
   let gitCheck: Promise<void> | undefined;
   let autoSyncSetup: Promise<void> | undefined;
+  const navigation: { direction: NoteDirection; done: () => void }[] = [];
+
+  function queueNavigation(direction: NoteDirection): Promise<void> {
+    return new Promise(done => {
+      navigation.push({ direction, done });
+      if (navigation.length === 1) {
+        void drainNavigation();
+      }
+    });
+  }
+
+  async function drainNavigation(): Promise<void> {
+    while (navigation.length) {
+      let count = 1;
+      await navigateNote(noteIndex, navigation[0].direction, first => {
+        const directions = [first];
+        for (; count < navigation.length; count++) {
+          const next = navigation[count].direction;
+          if (next === "lastYear") {
+            break;
+          }
+          directions.push(next);
+        }
+        return directions;
+      });
+      for (const request of navigation.splice(0, count)) {
+        request.done();
+      }
+    }
+  }
 
   function clearStatus() {
     if (activeNote) {
@@ -139,6 +173,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const selected = matchWorkspaceDirectory(configManager.get("notebookPath"));
     if (selected?.uri.toString() !== folder?.uri.toString()) {
       git.dispose();
+      noteIndex.clear();
       clearStatus();
     }
     folder = selected;
@@ -153,6 +188,7 @@ export async function activate(context: vscode.ExtensionContext) {
     { dispose() {
       editorCheck++;
       gitCheck = undefined;
+      noteIndex.clear();
     } },
     vscode.workspace.onDidChangeConfiguration((event) => {
       const changed = (key: string) => event.affectsConfiguration(`dailyNotes.${key}`);
@@ -188,9 +224,9 @@ export async function activate(context: vscode.ExtensionContext) {
     register("daily-notes.openThisMonthsMonthlyNote", () => openCurrentNote("month")),
     register("daily-notes.openThisQuartersQuarterlyNote", () => openCurrentNote("quarter")),
     register("daily-notes.openThisYearsYearlyNote", () => openCurrentNote("year")),
-    register("daily-notes.previousDailyNote", () => navigateNote("previous")),
-    register("daily-notes.nextDailyNote", () => navigateNote("next")),
-    register("daily-notes.openSameDayLastYear", () => navigateNote("lastYear")),
+    register("daily-notes.previousDailyNote", () => queueNavigation("previous")),
+    register("daily-notes.nextDailyNote", () => queueNavigation("next")),
+    register("daily-notes.openSameDayLastYear", () => queueNavigation("lastYear")),
     register("daily-notes.setUpNotebook", setUpNotebook),
     register("daily-notes.openNoteTemplate", () => runNoteCommand(async () => {
       const root = await getNotebookPath();
@@ -285,16 +321,15 @@ async function openOrCreateNote(notebookPath: string, filename: string, createCo
   await showNote(filePath);
 }
 
-async function navigateNote(direction: "previous" | "next" | "lastYear") {
+async function navigateNote(
+  index: NoteIndex, direction: NoteDirection, takeDirections: (first: AdjacentDirection) => readonly AdjacentDirection[],
+) {
   await runNoteCommand(async () => {
-    const notebook = await findWorkspaceDirectory(configManager.get("notebookPath"));
-    const tabInput = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
-    const inPreview = tabInput instanceof vscode.TabInputWebview &&
-      tabInput.viewType.replace(/^mainThreadWebview-/, "") === "markdown.preview";
+    const notebook = matchWorkspaceDirectory(configManager.get("notebookPath"));
+    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    const inPreview = isMarkdownPreview(tab);
     // The built-in preview tab does not expose its source URI through the tab API.
-    const editor = inPreview
-      ? await vscode.commands.executeCommand<vscode.TextEditor | undefined>("markdown.showSource")
-      : vscode.window.activeTextEditor;
+    const editor = inPreview ? await showMarkdownSource(tab) : vscode.window.activeTextEditor;
     const document = editor?.document;
     const fileName = document && path.basename(document.uri.fsPath);
     const period = fileName && notePeriodFromFilename(fileName);
@@ -302,7 +337,7 @@ async function navigateNote(direction: "previous" | "next" | "lastYear") {
         path.relative(notebook.uri.fsPath, path.dirname(document.uri.fsPath)) !== "" ||
         !(await isMarkdownFileInDirectory(document.uri, notebook.uri))) {
       if (inPreview && document) {
-        await vscode.commands.executeCommand("markdown.showPreview", document.uri);
+        await showMarkdownPreview(document.uri, editor?.viewColumn);
       }
       void vscode.window.showInformationMessage(direction === "lastYear"
         ? "Open a daily note in the notebook folder first."
@@ -322,29 +357,19 @@ async function navigateNote(direction: "previous" | "next" | "lastYear") {
         }
       }
     } else {
-      const entries = await fs.promises.readdir(notebook.uri.fsPath, { withFileTypes: true });
-      const previous = direction === "previous";
-      let adjacent: string | undefined;
-      for (const entry of entries) {
-        const name = entry.name;
-        if (!entry.isFile() || (previous ? name >= fileName : name <= fileName)) {
-          continue;
-        }
-        if (adjacent && (previous ? name <= adjacent : name >= adjacent)) {
-          continue;
-        }
-        if (notePeriodFromFilename(name, period)) {
-          adjacent = name;
-        }
-      }
+      const adjacent = await index.findAdjacent(notebook.uri.fsPath, fileName, period, () =>
+        editor === vscode.window.activeTextEditor ? takeDirections(direction) : [direction]);
       if (adjacent) {
         target = vscode.Uri.joinPath(notebook.uri, adjacent);
       }
     }
 
+    if (editor !== vscode.window.activeTextEditor) {
+      return;
+    }
     if (inPreview) {
-      await vscode.commands.executeCommand("markdown.showPreview", target ?? document.uri);
-    } else if (target) {
+      await showMarkdownPreview(target ?? document.uri, editor?.viewColumn);
+    } else if (target && target.fsPath !== document.uri.fsPath) {
       await showNote(target.fsPath);
     }
     if (!target) {
@@ -354,6 +379,61 @@ async function navigateNote(direction: "previous" | "next" | "lastYear") {
       void vscode.window.showInformationMessage(message);
     }
   }, "navigate to the note");
+}
+
+function isMarkdownPreview(tab: vscode.Tab | undefined): boolean {
+  const input = tab?.input;
+  return input instanceof vscode.TabInputWebview &&
+    (input.viewType === "markdown.preview" || input.viewType === "mainThreadWebview-markdown.preview");
+}
+
+async function showMarkdownSource(tab: vscode.Tab | undefined): Promise<vscode.TextEditor | undefined> {
+  let editor = await vscode.commands.executeCommand<vscode.TextEditor | undefined>("markdown.showSource");
+  // The Markdown extension can receive the preview activation after the tab API does.
+  for (const delay of [8, 24]) {
+    if (editor) {
+      break;
+    }
+    await new Promise<void>(resolve => setTimeout(resolve, delay));
+    if (tab !== vscode.window.tabGroups.activeTabGroup.activeTab) {
+      break;
+    }
+    editor = await vscode.commands.executeCommand<vscode.TextEditor | undefined>("markdown.showSource");
+  }
+  return editor;
+}
+
+async function showMarkdownPreview(uri: vscode.Uri, column = vscode.ViewColumn.One): Promise<void> {
+  await vscode.commands.executeCommand("markdown.showPreview", uri);
+  const filename = path.basename(uri.fsPath);
+  const active = () => {
+    const group = vscode.window.tabGroups.activeTabGroup;
+    const tab = group.activeTab;
+    return group.viewColumn === column && !vscode.window.activeTextEditor &&
+      isMarkdownPreview(tab) && tab?.label.includes(filename);
+  };
+  if (!active()) {
+    // The workbench can activate a reused preview before it shows the requested note.
+    await new Promise<void>(resolve => {
+      const finish = () => {
+        clearTimeout(timeout);
+        events.dispose();
+        resolve();
+      };
+      const check = () => {
+        if (active()) {
+          finish();
+        }
+      };
+      const events = vscode.Disposable.from(
+        vscode.window.tabGroups.onDidChangeTabs(check),
+        vscode.window.tabGroups.onDidChangeTabGroups(check),
+        vscode.window.onDidChangeActiveTextEditor(check),
+      );
+      const timeout = setTimeout(finish, 1000);
+      check();
+    });
+  }
 }
 
 async function showNote(filePath: string) {
