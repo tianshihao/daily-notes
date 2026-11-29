@@ -68,7 +68,7 @@ Earlier placeholders such as `{date}`, `{week}`, and `{year}` still work. The ge
 
 ## Status bar
 
-The Daily Notes status bar appears only for Markdown (`.md`) files in the configured notebook folder or its subfolders. It shows **Document Stats** followed by **Git Status** in one entry. If you set `dailyNotes.notebookName`, the name appears before the first visible component, for example `Journal  |  Git: Off`.
+The Daily Notes status bar appears only for Markdown (`.md`) files in the configured notebook folder or its subfolders. It shows **Document Stats** followed by **Git Status** as adjacent entries. If you set `dailyNotes.notebookName`, the name appears at the start of the first visible entry.
 
 1. **Document Stats** shows the word count and detected language, for example `Words: 42 · Language: zh`. Each Han ideograph counts as one, including in mixed text. English uses word boundaries, so `Meeting notes: 讨论` counts as four and `don't` counts as one. Standalone numbers and HTML tags are excluded. Language detection runs locally on a sample of the note and shows `und` when there is too little evidence.
 2. **Git Status** shows `Git: Off` when Git integration is disabled. Enabling Git expands it to show both automation settings, for example `Git: On · Auto Commit: On · Auto Sync: Off`.
@@ -79,7 +79,7 @@ Only the active Markdown note is analyzed. Hiding Document Stats stops both coun
 
 On VS Code 1.90, a newly opened file must fit within 52,428,800 UTF-16 code units for VS Code to expose its text to extensions. An ordinary Han character uses one unit and a supplementary character such as `𠮷` uses two. This limit applies to each file individually. [VS Code text model](https://github.com/microsoft/vscode/blob/1.90.0/src/vs/editor/common/model/textModel.ts)
 
-Click the Daily Notes status bar item to toggle its display options, automatic commits, or automatic sync.
+Click **Document Stats** or **Git: Off** to open the Daily Notes settings menu. When Git is enabled, click **Git Status** for **Commit** and **Sync**.
 
 ## Optional Git sync
 

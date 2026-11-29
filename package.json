@@ -185,7 +185,7 @@
         "dailyNotes.showGitStatus": {
           "type": "boolean",
           "default": true,
-          "description": "Show the notebook's Git, automatic commit, and automatic sync settings in the status bar for Markdown notes."
+          "description": "Show the notebook's Git, automatic commit, and automatic sync settings in the status bar for Markdown notes. Click the enabled Git item to commit or sync."
         },
         "dailyNotes.enableGit": {
           "type": "boolean",

@@ -200,6 +200,7 @@ export async function activate(context: vscode.ExtensionContext) {
     }, "open the note template")),
     register("daily-notes.insertTimestamp", insertTimestamp),
     register("daily-notes.showStatusBarActions", showStatusBarActions),
+    register("daily-notes.showGitActions", showGitActions),
     register("daily-notes.toggleDocumentStats", () => toggleStatusVisibility("showDocumentStats")),
     register("daily-notes.toggleGitStatus", () => toggleStatusVisibility("showGitStatus")),
     register("daily-notes.toggleEnableGit", () => toggleSetting("enableGit")),
@@ -383,6 +384,20 @@ async function showStatusBarActions() {
     })),
     { placeHolder: "Choose a Daily Notes setting to toggle" }
   );
+  if (choice) {
+    await vscode.commands.executeCommand(choice.command);
+  }
+}
+
+async function showGitActions() {
+  const choice = await vscode.window.showQuickPick([
+    {
+      label: "Commit",
+      description: configManager.get("autoSync") ? "Also syncs with the remote" : "Commit locally",
+      command: "daily-notes.commit",
+    },
+    { label: "Sync", command: "daily-notes.sync" },
+  ], { placeHolder: "Choose a Daily Notes Git action" });
   if (choice) {
     await vscode.commands.executeCommand(choice.command);
   }

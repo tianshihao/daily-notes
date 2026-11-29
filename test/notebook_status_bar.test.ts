@@ -45,56 +45,71 @@ suite("Notebook status bar", () => {
     items = [];
   });
 
-  test("keeps statistics and Git adjacent in one named status bar item", () => {
+  test("orders the two status items and routes their clicks independently", () => {
     statusBar = createBar();
     statusBar.render(document, options);
-    assert.equal(items.length, 1);
-    const [item] = items;
-    assert.equal(item.id, "dailyNotes.notebookStatus");
-    assert.equal(item.command, "daily-notes.showStatusBarActions");
-    assert.equal(item.name, "Daily Notes: Notebook Status");
-    assert.equal(item.alignment, vscode.StatusBarAlignment.Left);
-    assert.equal(item.priority, 0);
-    assert.equal(item.text, "Words: 6 · Language: zh  |  Git: On · Auto Commit: On · Auto Sync: Off");
-    assert.equal(item.visible, true);
+    assert.equal(items.length, 2);
+    const [stats, git] = items;
+    assert.equal(stats.id, "dailyNotes.notebookStatus");
+    assert.equal(stats.command, "daily-notes.showStatusBarActions");
+    assert.equal(stats.name, "Daily Notes: Document Stats");
+    assert.equal(stats.alignment, vscode.StatusBarAlignment.Left);
+    assert.equal(stats.text, "Words: 6 · Language: zh");
+    assert.equal(stats.visible, true);
+    assert.equal(git.id, "dailyNotes.gitStatus");
+    assert.equal(git.command, "daily-notes.showGitActions");
+    assert.equal(git.name, "Daily Notes: Git Status");
+    assert.equal(git.alignment, stats.alignment);
+    assert.ok(stats.priority > git.priority);
+    assert.equal(git.text, "Git: On · Auto Commit: On · Auto Sync: Off");
+    assert.equal(git.visible, true);
 
     statusBar.render(document, { ...options, enableGit: false, autoSync: true });
-    assert.equal(item.text, "Words: 6 · Language: zh  |  Git: Off");
-    assert.equal(item.visible, true);
+    assert.equal(git.text, "Git: Off");
+    assert.equal(git.command, stats.command);
+    assert.equal(git.visible, true);
     statusBar.dispose();
-    assert.equal(item.disposed, true);
+    assert.equal(stats.disposed, true);
+    assert.equal(git.disposed, true);
   });
 
-  test("prefixes the visible groups with the notebook name and hides the item outside the notebook", () => {
+  test("prefixes the first visible item with the notebook name and hides both outside the notebook", () => {
     statusBar = createBar();
     const named = { ...options, notebookName: "日记" };
     statusBar.render(document, named);
-    const [item] = items;
-    assert.equal(item.visible, true);
-    assert.equal(item.text, "日记  |  Words: 6 · Language: zh  |  Git: On · Auto Commit: On · Auto Sync: Off");
+    const [stats, git] = items;
+    assert.equal(stats.visible, true);
+    assert.equal(stats.text, "日记  |  Words: 6 · Language: zh");
+    assert.equal(git.visible, true);
+    assert.equal(git.text, "Git: On · Auto Commit: On · Auto Sync: Off");
 
     statusBar.render(document, { ...named, showDocumentStats: false });
-    assert.equal(item.visible, true);
-    assert.equal(item.text, "日记  |  Git: On · Auto Commit: On · Auto Sync: Off");
+    assert.equal(stats.visible, false);
+    assert.equal(git.visible, true);
+    assert.equal(git.text, "日记  |  Git: On · Auto Commit: On · Auto Sync: Off");
 
     statusBar.render(document, { ...named, showGitStatus: false });
-    assert.equal(item.visible, true);
-    assert.equal(item.text, "日记  |  Words: 6 · Language: zh");
+    assert.equal(stats.visible, true);
+    assert.equal(stats.text, "日记  |  Words: 6 · Language: zh");
+    assert.equal(git.visible, false);
 
     statusBar.render(document, { ...named, showDocumentStats: false, showGitStatus: false });
-    assert.equal(item.visible, false);
+    assert.equal(stats.visible, false);
+    assert.equal(git.visible, false);
 
     statusBar.render(document, named);
     statusBar.render(undefined, named);
-    assert.equal(item.visible, false);
+    assert.equal(stats.visible, false);
+    assert.equal(git.visible, false);
 
     statusBar.render(document, { ...named, notebookName: "My $(book)", showGitStatus: false });
-    assert.equal(item.text, "My \\$(book)  |  Words: 6 · Language: zh");
+    assert.equal(stats.text, "My \\$(book)  |  Words: 6 · Language: zh");
 
     statusBar.render(document, { ...named, notebookName: " \t " });
-    assert.equal(item.visible, true);
-    assert.equal(item.text, "Words: 6 · Language: zh  |  Git: On · Auto Commit: On · Auto Sync: Off");
-    assert.equal(items.length, 1);
+    assert.equal(stats.visible, true);
+    assert.equal(stats.text, "Words: 6 · Language: zh");
+    assert.equal(git.visible, true);
+    assert.equal(git.text, "Git: On · Auto Commit: On · Auto Sync: Off");
     statusBar.dispose();
   });
 
@@ -112,39 +127,43 @@ suite("Notebook status bar", () => {
       },
       recordChanges() {},
     });
-    const [item] = items;
+    const [stats, git] = items;
     const hidden = { ...options, showDocumentStats: false };
     statusBar.render(document, hidden);
     assert.equal(jobs.length, 0);
     assert.deepEqual(completed, []);
 
     statusBar.render(document, options);
-    assert.match(item.text, /^Words: … · Language: …/);
+    assert.equal(stats.text, "Words: … · Language: …");
     statusBar.render(document, hidden);
     assert.ok(jobs[0].signal.aborted);
     jobs[0].finish();
     await Promise.resolve();
     assert.deepEqual(completed, []);
-    assert.match(item.text, /^Git: On/);
+    assert.equal(stats.visible, false);
+    assert.match(git.text, /^Git: On/);
 
     statusBar.render(document, options);
     statusBar.render(other, options);
     assert.ok(jobs[1].signal.aborted);
     statusBar.render(other, { ...options, notebookName: "Journal", enableGit: false });
     assert.equal(jobs.length, 3);
-    assert.equal(item.text, "Journal  |  Words: … · Language: …  |  Git: Off");
+    assert.equal(stats.text, "Journal  |  Words: … · Language: …");
+    assert.equal(git.text, "Git: Off");
     jobs[1].finish();
     jobs[2].finish();
     await Promise.resolve();
     assert.deepEqual(completed, [other]);
-    assert.equal(item.text, "Journal  |  Words: 3 · Language: en  |  Git: Off");
+    assert.equal(stats.text, "Journal  |  Words: 3 · Language: en");
+    assert.equal(git.text, "Git: Off");
 
     statusBar.render(document, options);
     statusBar.render(undefined, { ...options, notebookName: "Journal" });
     assert.ok(jobs[3].signal.aborted);
     jobs[3].finish();
     await Promise.resolve();
-    assert.equal(item.visible, false);
+    assert.equal(stats.visible, false);
+    assert.equal(git.visible, false);
     assert.deepEqual(completed, [other]);
 
     statusBar.render(document, options);
@@ -257,7 +276,8 @@ suite("Notebook status bar", () => {
       statusBar.render(note, { ...options, notebookName: "Journal", enableGit: false });
       assert.deepEqual(refreshes, [true, false, false]);
       await languageReady;
-      assert.equal(items[0].text, "Journal  |  Words: 4 · Language: zh  |  Git: Off");
+      assert.equal(items[0].text, "Journal  |  Words: 4 · Language: zh");
+      assert.equal(items[1].text, "Git: Off");
       assert.deepEqual(refreshes, [true, false, false, true]);
     } finally {
       listener.dispose();

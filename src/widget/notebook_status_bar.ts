@@ -7,20 +7,9 @@ export type NotebookStatusOptions = Pick<IConfigurationKeyTypeMap,
   "notebookName" | "showDocumentStats" | "showGitStatus" | "enableGit" | "autoCommit" | "autoSync"
 >;
 
-interface StatusComponent {
-  visibilitySetting: "showDocumentStats" | "showGitStatus";
-  text(
-    document: vscode.TextDocument,
-    options: NotebookStatusOptions,
-    refreshLanguage: boolean,
-    update: (text: string) => void,
-  ): string;
-}
-
 type Analyzer = Pick<DocumentAnalyzer, "prepare" | "analyze" | "recordChanges">;
 
-class DocumentStats implements StatusComponent {
-  readonly visibilitySetting = "showDocumentStats";
+class DocumentStats {
   private pending?: {
     document: vscode.TextDocument;
     version: number;
@@ -43,7 +32,6 @@ class DocumentStats implements StatusComponent {
 
   text(
     document: vscode.TextDocument,
-    _options: NotebookStatusOptions,
     refreshLanguage: boolean,
     update: (text: string) => void,
   ): string {
@@ -88,15 +76,15 @@ class DocumentStats implements StatusComponent {
   }
 }
 
-const gitStatus: StatusComponent = {
-  visibilitySetting: "showGitStatus",
-  text(_document, { enableGit, autoCommit, autoSync }) {
-    if (!enableGit) {
-      return "Git: Off";
-    }
-    return `Git: On · Auto Commit: ${autoCommit ? "On" : "Off"} · Auto Sync: ${autoSync ? "On" : "Off"}`;
-  },
-};
+function gitStatusText({ enableGit, autoCommit, autoSync }: NotebookStatusOptions): string {
+  if (!enableGit) {
+    return "Git: Off";
+  }
+  return `Git: On · Auto Commit: ${autoCommit ? "On" : "Off"} · Auto Sync: ${autoSync ? "On" : "Off"}`;
+}
+
+const settingsCommand = "daily-notes.showStatusBarActions";
+const settingsTooltip = "Click to change Daily Notes settings";
 
 type CreateStatusBarItem = (
   id: string, alignment: vscode.StatusBarAlignment, priority: number
@@ -111,9 +99,8 @@ interface PendingEdit {
 
 export class NotebookStatusBar implements vscode.Disposable {
   private readonly documentStats: DocumentStats;
-  // A single native item keeps both components adjacent even when other extensions add items.
-  private readonly components: readonly StatusComponent[];
-  private readonly item: vscode.StatusBarItem;
+  private readonly statsItem: vscode.StatusBarItem;
+  private readonly gitItem: vscode.StatusBarItem;
   private pendingEdit?: PendingEdit;
 
   constructor(
@@ -121,11 +108,13 @@ export class NotebookStatusBar implements vscode.Disposable {
     analyzer?: Analyzer
   ) {
     this.documentStats = new DocumentStats(analyzer);
-    this.components = [this.documentStats, gitStatus];
-    this.item = createItem("dailyNotes.notebookStatus", vscode.StatusBarAlignment.Left, 0);
-    this.item.name = "Daily Notes: Notebook Status";
-    this.item.command = "daily-notes.showStatusBarActions";
-    this.item.tooltip = "Click to change Daily Notes settings";
+    // Keep both entries near their old position and order statistics first.
+    this.statsItem = createItem("dailyNotes.notebookStatus", vscode.StatusBarAlignment.Left, 2 * Number.EPSILON);
+    this.statsItem.name = "Daily Notes: Document Stats";
+    this.statsItem.command = settingsCommand;
+    this.statsItem.tooltip = settingsTooltip;
+    this.gitItem = createItem("dailyNotes.gitStatus", vscode.StatusBarAlignment.Left, Number.EPSILON);
+    this.gitItem.name = "Daily Notes: Git Status";
   }
 
   scheduleEdit(event: vscode.TextDocumentChangeEvent, options: NotebookStatusOptions): void {
@@ -168,31 +157,39 @@ export class NotebookStatusBar implements vscode.Disposable {
   }
 
   private update(document: vscode.TextDocument | undefined, options: NotebookStatusOptions, refreshLanguage: boolean): void {
-    if (!document || !options.showDocumentStats) {
+    if (!document) {
       this.documentStats.cancel();
-    }
-    const visibleComponents = this.components.filter(component => options[component.visibilitySetting]);
-    if (!document || visibleComponents.length === 0) {
-      this.item.hide();
+      this.statsItem.hide();
+      this.gitItem.hide();
       return;
     }
     // Status bar text interprets icon markup, even inside user-supplied names.
     const name = options.notebookName.trim().replace(/\$\([a-z0-9-]+(?:~[a-z]+)?\)/gi, "\\$&");
-    const parts = name ? [name] : [];
-    for (const component of visibleComponents) {
-      const index = parts.length;
-      parts.push(component.text(document, options, refreshLanguage, text => {
-        parts[index] = text;
-        this.item.text = parts.join("  |  ");
-      }));
+    const prefix = name ? `${name}  |  ` : "";
+    if (options.showDocumentStats) {
+      const text = this.documentStats.text(document, refreshLanguage, updated => {
+        this.statsItem.text = prefix + updated;
+      });
+      this.statsItem.text = prefix + text;
+      this.statsItem.show();
+    } else {
+      this.documentStats.cancel();
+      this.statsItem.hide();
     }
-    this.item.text = parts.join("  |  ");
-    this.item.show();
+    if (options.showGitStatus) {
+      this.gitItem.text = (options.showDocumentStats ? "" : prefix) + gitStatusText(options);
+      this.gitItem.command = options.enableGit ? "daily-notes.showGitActions" : settingsCommand;
+      this.gitItem.tooltip = options.enableGit ? "Click for Daily Notes Git actions" : settingsTooltip;
+      this.gitItem.show();
+    } else {
+      this.gitItem.hide();
+    }
   }
 
   dispose(): void {
     this.cancelEdit();
     this.documentStats.cancel();
-    this.item.dispose();
+    this.statsItem.dispose();
+    this.gitItem.dispose();
   }
 }
