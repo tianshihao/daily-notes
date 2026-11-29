@@ -84,6 +84,26 @@ suite("Git repository", function () {
     assert.equal(git(remote, "show", "main:notes/today.md"), "Synced note");
   });
 
+  test("skips staging clean notes on a tracking branch and detached HEAD", async () => {
+    addTestRemote(directory, repository);
+    const head = git(repository, "rev-parse", "HEAD");
+    const indexLock = path.join(repository, ".git", "index.lock");
+
+    for (const detached of [false, true]) {
+      if (detached) {
+        git(repository, "checkout", "-q", "--detach", head);
+      }
+      // Status can read the index despite the lock, whereas staging would fail.
+      fs.writeFileSync(indexLock, "", { flag: "wx" });
+      try {
+        await gitRepository!.commit("Clean notebook");
+      } finally {
+        fs.unlinkSync(indexLock);
+      }
+      assert.equal(git(repository, "rev-parse", "HEAD"), head);
+    }
+  });
+
   test("adds a remote without pushing and publishes on the first sync", async () => {
     const remote = path.join(directory, "journal.git");
     git(directory, "init", "-q", "--bare", "--template=", remote);
@@ -163,18 +183,22 @@ suite("Git repository", function () {
     assert.equal(git(repository, "stash", "list"), "");
   });
 
-  test("preserves a retained ignored file staged for deletion", async () => {
+  test("protects a retained ignored file when the staged deletion resembles a rename", async () => {
     const head = git(repository, "rev-parse", "HEAD");
     fs.appendFileSync(path.join(repository, ".git", "info", "exclude"), "\n/notes/today.md\n");
     git(repository, "rm", "--cached", "--", "notes/today.md");
     fs.writeFileSync(note, "This content must remain private\n");
+    const copy = "-日记 副本.md";
+    fs.writeFileSync(path.join(notebook, copy), "Original note\n");
     fs.writeFileSync(path.join(repository, "outside.md"), "Keep staged\n");
     git(repository, "add", "outside.md");
 
     await assert.rejects(gitRepository!.commit("Notebook changes"), /staged for deletion/);
 
     assert.equal(git(repository, "rev-parse", "HEAD"), head);
-    assert.equal(git(repository, "status", "--porcelain"), "D  notes/today.md\nA  outside.md");
+    assert.equal(git(notebook, "diff", "--cached", "--name-status", "--find-renames", "--relative", "-z", "--", "."),
+      `R100\0today.md\0${copy}\0`);
+    assert.equal(git(repository, "show", ":outside.md"), "Keep staged");
     assert.equal(fs.readFileSync(note, "utf8"), "This content must remain private\n");
   });
 

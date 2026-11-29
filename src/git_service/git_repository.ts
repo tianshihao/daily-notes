@@ -16,6 +16,18 @@ async function listRemotes(git: SimpleGit): Promise<string[]> {
   return (await git.raw("remote")).trimEnd().split("\n").filter(Boolean);
 }
 
+async function hasNotebookChanges(git: SimpleGit): Promise<boolean> {
+  const options = ["--porcelain=v1", "-z", "--untracked-files=all", "--", "."];
+  // A branch header avoids simple-git's extra wait when a command produces no output.
+  const status = await git.raw("status", "--branch", "--no-ahead-behind", ...options).catch((error: unknown) => {
+    if (!(error instanceof Error) || !error.message.includes("no-ahead-behind")) {
+      throw error;
+    }
+    return git.raw("status", ...options);
+  });
+  return status.length > 0 && (!status.startsWith("## ") || status.indexOf("\0") !== status.length - 1);
+}
+
 async function syncRemotes(git: SimpleGit, name: string) {
   const remotes = await listRemotes(git);
   if (!remotes.length) {
@@ -197,28 +209,33 @@ export class GitRepository {
   }
 
   private async commitNotebook(git: SimpleGit, message: string): Promise<void> {
-    const changes = await git.raw("status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".");
-    if (!changes) {
+    if (!(await hasNotebookChanges(git))) {
       return;
     }
     this.lifetime.signal.throwIfAborted();
     await git.raw("add", "-A", "--", ".");
-    if (await git.raw("diff", "--cached", "--name-only", "-z", "--", ".")) {
-      await this.checkStagedDeletions(git);
-      this.lifetime.signal.throwIfAborted();
-      // --only leaves staged files outside a nested notebook in the index.
-      await git.raw("commit", "--only", "-m", message, "--", ".");
-    }
-  }
-
-  private async checkStagedDeletions(git: SimpleGit): Promise<void> {
-    // A path-limited commit reads the worktree. An ignored file can still be on
-    // disk after git rm --cached, even though the index records a deletion.
-    const output = await git.raw(
-      "diff", "--cached", "--diff-filter=D", "--no-renames", "--name-only",
+    const changes = await git.raw(
+      "diff", "--cached", "--name-status", "--no-renames",
       "--relative", "-z", "--", "."
     );
-    for (const name of output.split("\0").filter(Boolean)) {
+    if (!changes) {
+      return;
+    }
+    await this.checkStagedDeletions(changes);
+    this.lifetime.signal.throwIfAborted();
+    // --only leaves staged files outside a nested notebook in the index.
+    await git.raw("commit", "--only", "-m", message, "--", ".");
+  }
+
+  private async checkStagedDeletions(changes: string): Promise<void> {
+    // A path-limited commit reads the worktree. An ignored file can still be on
+    // disk after git rm --cached, even though the index records a deletion.
+    const fields = changes.split("\0");
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      if (fields[i] !== "D") {
+        continue;
+      }
+      const name = fields[i + 1];
       const file = join(this.notebookPath, name);
       try {
         if ((await lstat(file)).isDirectory()) {
