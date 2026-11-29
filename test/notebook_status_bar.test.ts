@@ -3,7 +3,10 @@ import * as vscode from "vscode";
 import { NotebookStatusBar } from "../src/widget/notebook_status_bar";
 
 class RecordingItem implements vscode.StatusBarItem {
-  text = "";
+  private label = "";
+  textWrites = 0;
+  showCalls = 0;
+  hideCalls = 0;
   name: string | undefined;
   tooltip: vscode.StatusBarItem["tooltip"] = undefined;
   color = undefined;
@@ -15,8 +18,10 @@ class RecordingItem implements vscode.StatusBarItem {
 
   constructor(readonly id: string, readonly alignment: vscode.StatusBarAlignment, readonly priority: number) {}
 
-  show(): void { this.visible = true; }
-  hide(): void { this.visible = false; }
+  get text(): string { return this.label; }
+  set text(value: string) { this.label = value; this.textWrites++; }
+  show(): void { this.visible = true; this.showCalls++; }
+  hide(): void { this.visible = false; this.hideCalls++; }
   dispose(): void { this.disposed = true; }
 }
 
@@ -110,6 +115,21 @@ suite("Notebook status bar", () => {
     assert.equal(stats.text, "Words: 6 · Language: zh");
     assert.equal(git.visible, true);
     assert.equal(git.text, "Git: On · Auto Commit: On · Auto Sync: Off");
+    statusBar.dispose();
+  });
+
+  test("only publishes changed status text or visibility", () => {
+    statusBar = createBar();
+    statusBar.render(document, options);
+    statusBar.render(document, options);
+    statusBar.render(document, { ...options, autoSync: true });
+    const [stats, git] = items;
+    assert.deepEqual([stats.textWrites, git.textWrites], [1, 2]);
+    assert.deepEqual([stats.showCalls, git.showCalls], [1, 1]);
+
+    statusBar.render(undefined, options);
+    statusBar.render(undefined, options);
+    assert.deepEqual([stats.hideCalls, git.hideCalls], [1, 1]);
     statusBar.dispose();
   });
 

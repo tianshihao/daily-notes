@@ -101,6 +101,8 @@ export class NotebookStatusBar implements vscode.Disposable {
   private readonly documentStats: DocumentStats;
   private readonly statsItem: vscode.StatusBarItem;
   private readonly gitItem: vscode.StatusBarItem;
+  private statsVisible = false;
+  private gitVisible = false;
   private pendingEdit?: PendingEdit;
 
   constructor(
@@ -157,32 +159,51 @@ export class NotebookStatusBar implements vscode.Disposable {
   }
 
   private update(document: vscode.TextDocument | undefined, options: NotebookStatusOptions, refreshLanguage: boolean): void {
-    if (!document) {
+    if (!document || !options.showDocumentStats) {
       this.documentStats.cancel();
+    }
+    if ((!document || !options.showDocumentStats) && this.statsVisible) {
       this.statsItem.hide();
+      this.statsVisible = false;
+    }
+    if ((!document || !options.showGitStatus) && this.gitVisible) {
       this.gitItem.hide();
+      this.gitVisible = false;
+    }
+    if (!document) {
       return;
     }
     // Status bar text interprets icon markup, even inside user-supplied names.
     const name = options.notebookName.trim().replace(/\$\([a-z0-9-]+(?:~[a-z]+)?\)/gi, "\\$&");
     const prefix = name ? `${name}  |  ` : "";
     if (options.showDocumentStats) {
-      const text = this.documentStats.text(document, refreshLanguage, updated => {
-        this.statsItem.text = prefix + updated;
-      });
-      this.statsItem.text = prefix + text;
-      this.statsItem.show();
-    } else {
-      this.documentStats.cancel();
-      this.statsItem.hide();
+      const updateText = (text: string) => {
+        const label = prefix + text;
+        if (this.statsItem.text !== label) {
+          this.statsItem.text = label;
+        }
+      };
+      updateText(this.documentStats.text(document, refreshLanguage, updateText));
+      if (!this.statsVisible) {
+        this.statsItem.show();
+        this.statsVisible = true;
+      }
     }
     if (options.showGitStatus) {
-      this.gitItem.text = (options.showDocumentStats ? "" : prefix) + gitStatusText(options);
-      this.gitItem.command = options.enableGit ? "daily-notes.showGitActions" : settingsCommand;
-      this.gitItem.tooltip = options.enableGit ? "Click for Daily Notes Git actions" : settingsTooltip;
-      this.gitItem.show();
-    } else {
-      this.gitItem.hide();
+      const text = (options.showDocumentStats ? "" : prefix) + gitStatusText(options);
+      const command = options.enableGit ? "daily-notes.showGitActions" : settingsCommand;
+      const tooltip = options.enableGit ? "Click for Daily Notes Git actions" : settingsTooltip;
+      if (this.gitItem.text !== text) {
+        this.gitItem.text = text;
+      }
+      if (this.gitItem.command !== command) {
+        this.gitItem.command = command;
+        this.gitItem.tooltip = tooltip;
+      }
+      if (!this.gitVisible) {
+        this.gitItem.show();
+        this.gitVisible = true;
+      }
     }
   }
 
