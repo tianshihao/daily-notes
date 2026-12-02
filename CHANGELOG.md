@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 (2026-12-02)
+
+- Use **Append to Today's Note** to capture a line from the Command Palette while staying in your current editor. Daily Notes creates today's note from its template when needed and separates the new entry from existing text with a blank line.
+
 ## 1.0.3 (2026-11-29)
 
 - Count Chinese, English, and mixed text faster. Reuse counts from unchanged text and move exceptionally large dictionary-based counts to a background thread.
