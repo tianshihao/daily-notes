@@ -48,6 +48,11 @@
         "category": "Daily Notes"
       },
       {
+        "command": "daily-notes.appendToTodaysNote",
+        "title": "Append to Today's Note",
+        "category": "Daily Notes"
+      },
+      {
         "command": "daily-notes.openThisWeeksWeeklyNote",
         "title": "Open This Week's Weekly Note",
         "category": "Daily Notes"

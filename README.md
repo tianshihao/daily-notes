@@ -10,6 +10,7 @@ Open today's Markdown note in VS Code with a single command. Run it again later 
 | Feature | What it does |
 | --- | --- |
 | Daily notes | Open today's `YYYY-MM-DD.md`. A new note starts with the date and weekday as its heading. |
+| Quick capture | Add a line to today's note from the Command Palette while staying in your current editor. |
 | Timestamps | Insert the current local date and time at the cursor. |
 | Writing statistics | See the word count and detected language in the status bar as you type. |
 | Git history | Commit notebook changes manually or on a schedule you choose. |
@@ -33,6 +34,8 @@ The Command Palette also offers **Open This Week's Weekly Note**, **Open This Mo
 The filename starts with the local calendar date on which the period begins. Weekly notes start on Monday and use the two-digit ISO week number. A new weekly note's heading shows the full Monday–Sunday date range.
 
 Use **Daily Notes: Insert Timestamp** to mark an entry.
+
+Use **Daily Notes: Append to Today's Note** to capture a line of text. Type or dictate into the input box and press **Enter**. Daily Notes creates today's note from its template when needed. A blank line separates the new entry from any existing text. If today's note already has unsaved edits, the entry stays in that buffer until the note is saved.
 
 From a dated note in the notebook root, use **Daily Notes: Open Previous Note** or **Daily Notes: Open Next Note** to jump between existing notes of the same period. Both commands skip missing notes and preserve Markdown preview. Use **Daily Notes: Open Same Day Last Year** to open the existing daily note for the same month and day in the previous year.
 

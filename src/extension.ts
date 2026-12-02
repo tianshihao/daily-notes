@@ -2,6 +2,7 @@ import { createNoteContent, openNoteTemplate } from "./notes/templates";
 import { setUpNotebook } from "./notes/notebook_setup";
 import { getNotePeriod, notePeriodFromFilename, type NotePeriod } from "./notes/period";
 import { NoteIndex, type AdjacentDirection } from "./notes/note_index";
+import { appendNoteText, ensureNoteFile } from "./notes/note_file";
 import { configManager } from "./config_manager/config_manager";
 import { GitService } from "./git_service/git_service";
 import { Logger } from "./utils/logger";
@@ -25,6 +26,7 @@ export async function activate(context: vscode.ExtensionContext) {
   let editorCheck = 0;
   let gitCheck: Promise<void> | undefined;
   let autoSyncSetup: Promise<void> | undefined;
+  let pendingCapture = Promise.resolve();
   const navigation: { direction: NoteDirection; done: () => void }[] = [];
 
   function queueNavigation(direction: NoteDirection): Promise<void> {
@@ -181,6 +183,31 @@ export async function activate(context: vscode.ExtensionContext) {
     await Promise.all([gitCheck, configureStatus()]);
   }
 
+  function appendToTodaysNote(): Promise<void> {
+    return runNoteCommand(async () => {
+      const root = await getNotebookPath();
+      if (!root) {
+        return;
+      }
+      const text = (await vscode.window.showInputBox({
+        title: "Append to Today's Note",
+        placeHolder: "Write a quick note",
+        ignoreFocusOut: true,
+      }))?.trim();
+      if (!text) {
+        return;
+      }
+      const date = new Date();
+      const capture = pendingCapture.then(async () => {
+        const file = await getOrCreateNote(root, "day", date);
+        await appendNoteText(file, text);
+        vscode.window.setStatusBarMessage("Added to today's note.", 2000);
+      });
+      pendingCapture = capture.catch(() => {});
+      await capture;
+    }, "append to today's note");
+  }
+
   const register = vscode.commands.registerCommand;
   context.subscriptions.push(
     Logger,
@@ -220,6 +247,7 @@ export async function activate(context: vscode.ExtensionContext) {
     }),
     register("daily-notes.helloWorld", () => vscode.window.showInformationMessage("Hello World from Daily Notes!")),
     register("daily-notes.openTodaysDailyNote", () => openCurrentNote("day")),
+    register("daily-notes.appendToTodaysNote", appendToTodaysNote),
     register("daily-notes.openThisWeeksWeeklyNote", () => openCurrentNote("week")),
     register("daily-notes.openThisMonthsMonthlyNote", () => openCurrentNote("month")),
     register("daily-notes.openThisQuartersQuarterlyNote", () => openCurrentNote("quarter")),
@@ -290,35 +318,18 @@ async function getNotebookPath(): Promise<string | undefined> {
 }
 
 async function openCurrentNote(period: NotePeriod) {
-  const note = getNotePeriod(period, new Date());
+  const date = new Date();
   await runNoteCommand(async () => {
     const notebookPath = await getNotebookPath();
     if (notebookPath) {
-      await openOrCreateNote(notebookPath, note.filename, () => createNoteContent(notebookPath, period, note.variables));
+      await showNote(await getOrCreateNote(notebookPath, period, date));
     }
   });
 }
 
-async function openOrCreateNote(notebookPath: string, filename: string, createContent: () => Promise<string>) {
-  const filePath = path.join(notebookPath, filename);
-  try {
-    await fs.promises.stat(filePath);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw error;
-    }
-    try {
-      await fs.promises.writeFile(filePath, await createContent(), { flag: "wx" });
-    } catch (writeError) {
-      if ((writeError as NodeJS.ErrnoException).code !== "EEXIST") {
-        throw writeError;
-      }
-    }
-  }
-  if (!(await isMarkdownFileInDirectory(vscode.Uri.file(filePath), vscode.Uri.file(notebookPath)))) {
-    throw new Error("The daily note must resolve to a file inside the notebook.");
-  }
-  await showNote(filePath);
+function getOrCreateNote(root: string, period: NotePeriod, date: Date): Promise<vscode.Uri> {
+  const { filename, variables } = getNotePeriod(period, date);
+  return ensureNoteFile(root, filename, () => createNoteContent(root, period, variables));
 }
 
 async function navigateNote(
@@ -370,7 +381,7 @@ async function navigateNote(
     if (inPreview) {
       await showMarkdownPreview(target ?? document.uri, editor?.viewColumn);
     } else if (target && target.fsPath !== document.uri.fsPath) {
-      await showNote(target.fsPath);
+      await showNote(target);
     }
     if (!target) {
       const message = direction === "lastYear"
@@ -436,8 +447,8 @@ async function showMarkdownPreview(uri: vscode.Uri, column = vscode.ViewColumn.O
   }
 }
 
-async function showNote(filePath: string) {
-  const document = await vscode.workspace.openTextDocument(filePath);
+async function showNote(file: vscode.Uri) {
+  const document = await vscode.workspace.openTextDocument(file);
   await vscode.window.showTextDocument(document);
 }
 
