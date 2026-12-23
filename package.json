@@ -38,6 +38,16 @@
   "contributes": {
     "commands": [
       {
+        "command": "daily-notes.toggleZenMode",
+        "title": "Toggle Zen Mode+",
+        "category": "Daily Notes"
+      },
+      {
+        "command": "daily-notes.exitZenMode",
+        "title": "Exit Zen Mode+",
+        "category": "Daily Notes"
+      },
+      {
         "command": "daily-notes.helloWorld",
         "title": "Hello World",
         "category": "Daily Notes"
@@ -148,8 +158,25 @@
         "category": "Daily Notes"
       }
     ],
+    "keybindings": [
+      {
+        "command": "daily-notes.exitZenMode",
+        "key": "escape escape",
+        "when": "dailyNotes.zenMode && !neovim.init && !inQuickOpen && !suggestWidgetVisible && !findWidgetVisible"
+      },
+      {
+        "command": "daily-notes.exitZenMode",
+        "key": "ctrl+k z",
+        "mac": "cmd+k z",
+        "when": "dailyNotes.zenMode && (isMac || !neovim.init || !editorTextFocus)"
+      }
+    ],
     "menus": {
       "commandPalette": [
+        {
+          "command": "daily-notes.exitZenMode",
+          "when": "dailyNotes.zenMode"
+        },
         {
           "command": "daily-notes.toggleEnableGit",
           "when": "false"

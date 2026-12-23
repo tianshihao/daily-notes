@@ -8,6 +8,7 @@ import { GitService } from "./git_service/git_service";
 import { Logger } from "./utils/logger";
 import { NotebookStatusBar, type NotebookStatusOptions } from "./widget/notebook_status_bar";
 import { configureSyncRemote } from "./widget/git_remote_input";
+import { ZenMode } from "./zen/zen_mode";
 import { findWorkspaceDirectory, isExistingDirectory, isMarkdownFileInDirectory, matchWorkspaceDirectory } from "./utils/filesystem";
 import { isValidCommitInterval, normalizeCommitInterval } from "./git_service/auto_commit";
 import * as fs from "fs";
@@ -16,8 +17,16 @@ import * as vscode from "vscode";
 
 type NoteDirection = AdjacentDirection | "lastYear";
 
+let zenMode: ZenMode | undefined;
+
+export function deactivate() {
+  return zenMode?.restore();
+}
+
 export async function activate(context: vscode.ExtensionContext) {
-  const git = new GitService();
+  const git = new GitService(() => zenMode?.settingsFile);
+  zenMode = new ZenMode(context, git);
+  await zenMode.restore();
   const noteIndex = new NoteIndex();
   let statusBar: NotebookStatusBar | undefined;
   let folder: vscode.WorkspaceFolder | undefined;

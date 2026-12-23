@@ -12,6 +12,7 @@ Open today's Markdown note in VS Code with a single command. Run it again later 
 | Daily notes | Open today's `YYYY-MM-DD.md`. A new note starts with the date and weekday as its heading. |
 | Quick capture | Add a line to today's note from the Command Palette while staying in your current editor. |
 | Timestamps | Insert the current local date and time at the cursor. |
+| Zen Mode+ | Write in the native editor with hidden scrollbars and support for VSCode Neovim. |
 | Writing statistics | See the word count and detected language in the status bar as you type. |
 | Git history | Commit notebook changes manually or on a schedule you choose. |
 | Remote sync | Sync the current branch with its configured upstream on demand or after a commit. |
@@ -40,6 +41,21 @@ Use **Daily Notes: Append to Today's Note** to capture a line of text. Type or d
 From a dated note in the notebook root, use **Daily Notes: Open Previous Note** or **Daily Notes: Open Next Note** to jump between existing notes of the same period. Both commands skip missing notes and preserve Markdown preview. Use **Daily Notes: Open Same Day Last Year** to open the existing daily note for the same month and day in the previous year.
 
 If setup prompts again, open the notebook folder itself in VS Code and set `dailyNotes.notebookPath` to `.` in **Workspace Settings**. Setup also saves `.` when the notebook is the only workspace folder, so the configuration can travel with it across machines. In a multi-root workspace, enter the absolute path of the notebook's workspace folder.
+
+## Zen Mode+
+
+Open a folder and run **Daily Notes: Toggle Zen Mode+** from the Command Palette. The native editor stays in the current window, with sidebars, tabs, the status bar, line numbers, minimap, and scrollbars hidden. Long notes wrap and scroll inside the same window. Use your keyboard, mouse wheel, or trackpad to move through the text.
+
+| Action | How |
+| --- | --- |
+| Open the Command Palette | Press **Cmd+Shift+P** on macOS or **Ctrl+Shift+P** on Windows and Linux. |
+| Toggle the integrated terminal | Press **Ctrl+backtick**. VS Code opens the panel maximized where its alignment supports it. This also affects other panel views while Zen Mode+ is active. |
+| Enter or leave full screen | Press **Ctrl+Cmd+F** on macOS or **F11** on Windows and Linux. Zen Mode+ stays active. The operating system and VS Code control window buttons and corners. |
+| Exit and restore the workspace | Run **Daily Notes: Exit Zen Mode+**. Without VSCode Neovim you can also press **Esc** twice. |
+
+Zen Mode+ keeps the original text editor, cursor, undo history, and save commands. With VSCode Neovim, **Esc** remains available to leave Insert mode. You can assign a preferred shortcut to `daily-notes.exitZenMode`.
+
+Zen Mode+ temporarily writes workspace settings. Daily Notes excludes the affected settings file from its own Git commits while the mode is active. Use the Daily Notes exit command to restore those settings, especially if you normally hide line numbers. VS Code's own Zen toggle can leave temporary settings in place. Daily Notes preserves settings you changed during the session and retries interrupted restoration on the next activation in the same workspace.
 
 ## Note templates
 

@@ -1,0 +1,73 @@
+import * as vscode from "vscode";
+import { ZenSettings } from "./zen_settings";
+import { Logger } from "../utils/logger";
+import type { GitService } from "../git_service/git_service";
+
+const execute = vscode.commands.executeCommand;
+
+export class ZenMode {
+  private readonly settings: ZenSettings;
+  private active = false;
+  private queue = Promise.resolve();
+
+  constructor(context: vscode.ExtensionContext, private readonly git: GitService) {
+    this.settings = new ZenSettings(context.workspaceState);
+    const register = vscode.commands.registerCommand;
+    context.subscriptions.push(
+      register("daily-notes.toggleZenMode", () => this.run(() => this.active ? this.exit() : this.enter())),
+      register("daily-notes.exitZenMode", () => this.run(() => this.exit())),
+      vscode.window.onDidChangeTextEditorOptions(({ textEditor, options }) => {
+        // VS Code restores the configured line numbers when leaving Zen from the View menu.
+        // Neovim also synchronizes line numbers when changing buffers or modes.
+        if (this.active && !vscode.extensions.getExtension("asvetliakov.vscode-neovim")?.isActive &&
+            textEditor === vscode.window.activeTextEditor &&
+            options.lineNumbers !== vscode.TextEditorLineNumbersStyle.Off) {
+          void this.run(() => this.exit());
+        }
+      }),
+    );
+  }
+
+  get settingsFile(): string | undefined {
+    return this.settings.file;
+  }
+
+  restore(): Promise<void> {
+    return this.run(() => this.exit());
+  }
+
+  private run(action: () => Promise<void>): Promise<void> {
+    this.queue = this.queue.then(action).catch(error => {
+      const detail = Logger.error("Zen Mode+", error);
+      void vscode.window.showErrorMessage(`Daily Notes Zen Mode+ — ${detail}`);
+    });
+    return this.queue;
+  }
+
+  private async enter(): Promise<void> {
+    await this.settings.restore();
+    await execute("workbench.action.exitZenMode");
+    try {
+      await this.settings.apply(() => this.git.waitForPendingOperations());
+      await execute("workbench.action.toggleZenMode");
+      this.active = true;
+      await execute("setContext", "dailyNotes.zenMode", true);
+    } catch (error) {
+      await this.exit();
+      throw error;
+    }
+  }
+
+  private async exit(): Promise<void> {
+    if (!this.active && !this.settings.pending) {
+      return;
+    }
+    this.active = false;
+    try {
+      await execute("setContext", "dailyNotes.zenMode", false);
+      await execute("workbench.action.exitZenMode");
+    } finally {
+      await this.settings.restore();
+    }
+  }
+}
