@@ -57,7 +57,7 @@ Zen Mode+ keeps the original editor, cursor, undo history, and save commands. VS
 
 Zen Mode+ uses your editor theme's background. The [experimental Code - OSS patch](code-oss/README.md) is optional. Standard VS Code hides the experimental blur command.
 
-Zen Mode+ temporarily writes workspace settings. Daily Notes excludes the affected settings file from its own Git commits while the mode is active. If VS Code leaves native Zen separately, use **Daily Notes: Toggle Zen Mode+** to restore the workspace. Daily Notes preserves settings you changed during the session and retries interrupted restoration on the next activation in the same workspace.
+Zen Mode+ temporarily updates workspace settings in one batch. Daily Notes excludes the affected settings file from its own Git commits while the mode is active. If VS Code leaves native Zen separately, use **Daily Notes: Toggle Zen Mode+** to restore the workspace. Daily Notes preserves settings you changed during the session and retries interrupted restoration on the next activation in the same workspace.
 
 ## Note templates
 

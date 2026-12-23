@@ -72,13 +72,14 @@ export class ZenMode {
   }
 
   private async enter(): Promise<void> {
-    await this.settings.restore();
-    await execute("workbench.action.exitZenMode");
     try {
       await this.settings.apply(() => this.git.waitForPendingOperations());
+      // Start the native transition while VS Code reloads the visual settings.
+      await execute("workbench.action.exitZenMode");
       await execute("workbench.action.toggleZenMode");
       this.active = true;
       await execute("setContext", "dailyNotes.zenMode", true);
+      await this.settings.whenApplied();
     } catch (error) {
       await this.exit();
       throw error;

@@ -270,4 +270,28 @@ suite("Zen Mode+", function () {
     await toggleZen();
     assert.deepEqual(workspaceValues(), before);
   });
+
+  test("applies title and editor settings together, then restores the original file exactly", async () => {
+    await update("window.title", "Journal");
+    const file = vscode.Uri.joinPath(document.uri, "..", ".vscode", "settings.json").fsPath;
+    const originalText = await readFile(file, "utf8");
+    const updates: vscode.ConfigurationChangeEvent[] = [];
+    const listener = vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration("window.title") || event.affectsConfiguration("editor.scrollbar.vertical")) {
+        updates.push(event);
+      }
+    });
+    try {
+      await toggleZen();
+      assert.equal(updates.length, 1);
+      assert.equal(vscode.workspace.getConfiguration().get("window.title"), "\u200b");
+      assert.equal(vscode.workspace.getConfiguration().get("editor.scrollbar.vertical"), "hidden");
+      await toggleZen();
+      assert.equal(updates.length, 2);
+      assert.equal(vscode.workspace.getConfiguration().get("window.title"), "Journal");
+      assert.equal(await readFile(file, "utf8"), originalText);
+    } finally {
+      listener.dispose();
+    }
+  });
 });
