@@ -8,7 +8,13 @@ suite("Zen Mode+", function () {
   this.timeout(30000);
 
   const toggle = "daily-notes.toggleZenMode";
-  const exit = "daily-notes.exitZenMode";
+  let active = false;
+
+  async function toggleZen() {
+    await vscode.commands.executeCommand(toggle);
+    active = !active;
+  }
+
   const expected = {
     "workbench.panel.opensMaximized": "always",
     "editor.scrollbar.horizontal": "hidden",
@@ -50,7 +56,9 @@ suite("Zen Mode+", function () {
 
   teardown(async () => {
     try {
-      await vscode.commands.executeCommand(exit);
+      if (active) {
+        await toggleZen();
+      }
     } finally {
       for (const [key, value] of Object.entries(workspaceValues())) {
         if (value !== original[key]) {
@@ -80,9 +88,9 @@ suite("Zen Mode+", function () {
     if (existsSync(settings)) {
       this.skip();
     }
-    await vscode.commands.executeCommand(toggle);
+    await toggleZen();
     assert.ok(existsSync(settings));
-    await vscode.commands.executeCommand(exit);
+    await toggleZen();
     assert.ok(!existsSync(settings), "Zen should clean up the empty settings file it created.");
   });
 
@@ -92,9 +100,9 @@ suite("Zen Mode+", function () {
     const original = markdown().inspect(key);
     try {
       await markdown().update(key, "visible", vscode.ConfigurationTarget.Workspace, true);
-      await vscode.commands.executeCommand(toggle);
+      await toggleZen();
       assert.equal(markdown().get(key), "hidden");
-      await vscode.commands.executeCommand(exit);
+      await toggleZen();
       assert.equal(markdown().inspect(key)?.workspaceLanguageValue, "visible");
       assert.equal(markdown().inspect(key)?.globalLanguageValue, original?.globalLanguageValue);
     } finally {
@@ -108,7 +116,7 @@ suite("Zen Mode+", function () {
     await update("editor.minimap.enabled", undefined);
     const before = workspaceValues();
 
-    await vscode.commands.executeCommand(toggle);
+    await toggleZen();
     assert.ok((await vscode.commands.getCommands()).includes("daily-notes.toggleZenBlur"));
     const config = vscode.workspace.getConfiguration();
     for (const [key, value] of Object.entries(expected)) {
@@ -125,20 +133,21 @@ suite("Zen Mode+", function () {
     assert.ok(await editor.edit(edit => edit.insert(last.end, "!")));
     assert.equal(document.lineAt(last.end.line).text, "End!");
 
-    await vscode.commands.executeCommand(toggle);
+    await toggleZen();
     assert.deepEqual(workspaceValues(), before);
   });
 
   test("preserves changes made during Zen Mode+ across repeated exits", async () => {
     await update("editor.scrollbar.vertical", "auto");
     const before = workspaceValues();
-    await vscode.commands.executeCommand(toggle);
+    await toggleZen();
     assert.equal(workspaceValues()["editor.scrollbar.vertical"], "hidden");
     await update("editor.scrollbar.vertical", "visible");
     const changed = { ...before, "editor.scrollbar.vertical": "visible" };
-    await vscode.commands.executeCommand(exit);
+    await toggleZen();
     assert.deepEqual(workspaceValues(), changed);
-    await vscode.commands.executeCommand(exit);
+    await toggleZen();
+    await toggleZen();
     assert.deepEqual(workspaceValues(), changed);
   });
 
@@ -153,7 +162,7 @@ suite("Zen Mode+", function () {
     const text = document.getText();
     const group = vscode.window.tabGroups.activeTabGroup;
     const before = group.tabs.length;
-    await vscode.commands.executeCommand(toggle);
+    await toggleZen();
     await vscode.commands.executeCommand("daily-notes.toggleZenBlur");
     assert.ok(vscode.window.activeTextEditor === editor);
     assert.ok(group.activeTab?.input instanceof vscode.TabInputText);
@@ -175,7 +184,7 @@ suite("Zen Mode+", function () {
     try {
       await vscode.commands.executeCommand("daily-notes.toggleZenBlur");
       assert.equal(toggles, 0);
-      await vscode.commands.executeCommand(toggle);
+      await toggleZen();
       await vscode.commands.executeCommand("daily-notes.toggleZenBlur");
       assert.equal(toggles, 1);
       assert.ok(vscode.window.activeTextEditor === editor);
@@ -194,7 +203,7 @@ suite("Zen Mode+", function () {
   test("opens the native terminal in the panel and keeps Zen Mode+ when it closes", async () => {
     await vscode.window.showTextDocument(document);
     const existing = new Set(vscode.window.terminals);
-    await vscode.commands.executeCommand(toggle);
+    await toggleZen();
     try {
       await vscode.commands.executeCommand("workbench.action.terminal.toggleTerminal");
       await waitFor(() => !!vscode.window.activeTerminal, "The native terminal should open.");
@@ -211,15 +220,18 @@ suite("Zen Mode+", function () {
     }
   });
 
-  test("restores temporary settings when the native editor leaves Zen Mode from the menu", async () => {
+  test("only Toggle Zen Mode+ exits after modal editors change line numbers", async () => {
     const editor = await vscode.window.showTextDocument(document);
     const before = workspaceValues();
-    await vscode.commands.executeCommand(toggle);
-    await waitFor(() => editor.options.lineNumbers === vscode.TextEditorLineNumbersStyle.Off, "Line numbers should disappear.");
-    await vscode.commands.executeCommand("workbench.action.toggleZenMode");
-    await waitFor(() => workspaceValues()["editor.scrollbar.vertical"] === before["editor.scrollbar.vertical"],
-      "Leaving native Zen should restore the scrollbars.");
-    await vscode.commands.executeCommand(exit);
+    await toggleZen();
+    assert.ok(!(await vscode.commands.getCommands()).includes("daily-notes.exitZenMode"));
+    for (const lineNumbers of [vscode.TextEditorLineNumbersStyle.On, vscode.TextEditorLineNumbersStyle.Relative]) {
+      editor.options = { lineNumbers };
+      await waitFor(() => editor.options.lineNumbers === vscode.TextEditorLineNumbersStyle.Off,
+        "Zen Mode+ should keep line numbers hidden when the input mode changes.");
+      assert.equal(workspaceValues()["editor.scrollbar.vertical"], "hidden");
+    }
+    await toggleZen();
     assert.deepEqual(workspaceValues(), before);
   });
 });

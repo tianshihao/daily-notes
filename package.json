@@ -43,11 +43,6 @@
         "category": "Daily Notes"
       },
       {
-        "command": "daily-notes.exitZenMode",
-        "title": "Exit Zen Mode+",
-        "category": "Daily Notes"
-      },
-      {
         "command": "daily-notes.toggleZenBlur",
         "title": "Toggle Zen Blur",
         "category": "Daily Notes"
@@ -165,23 +160,19 @@
     ],
     "keybindings": [
       {
-        "command": "daily-notes.exitZenMode",
+        "command": "noop",
         "key": "escape escape",
-        "when": "dailyNotes.zenMode && !neovim.init && !inQuickOpen && !suggestWidgetVisible && !findWidgetVisible"
+        "when": "dailyNotes.zenMode && inZenMode && editorTextFocus && !neovim.init && !vim.active && !inQuickOpen && !suggestWidgetVisible && !findWidgetVisible && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections && !inlineSuggestionVisible && !parameterHintsVisible && !editorHoverVisible"
       },
       {
-        "command": "daily-notes.exitZenMode",
+        "command": "noop",
         "key": "ctrl+k z",
         "mac": "cmd+k z",
-        "when": "dailyNotes.zenMode && (isMac || !neovim.init || !editorTextFocus)"
+        "when": "dailyNotes.zenMode && inZenMode && (isMac || !editorTextFocus || (!neovim.init && !vim.active))"
       }
     ],
     "menus": {
       "commandPalette": [
-        {
-          "command": "daily-notes.exitZenMode",
-          "when": "dailyNotes.zenMode"
-        },
         {
           "command": "daily-notes.toggleZenBlur",
           "when": "dailyNotes.zenMode && dailyNotes.zenBlurAvailable && editorLangId == markdown"

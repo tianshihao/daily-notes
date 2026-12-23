@@ -51,13 +51,13 @@ Open a folder and run **Daily Notes: Toggle Zen Mode+** from the Command Palette
 | Open the Command Palette | Press **Cmd+Shift+P** on macOS or **Ctrl+Shift+P** on Windows and Linux. |
 | Toggle the integrated terminal | Press **Ctrl+backtick**. VS Code opens the panel maximized where its alignment supports it. This also affects other panel views while Zen Mode+ is active. |
 | Enter or leave full screen | Press **Ctrl+Cmd+F** on macOS or **F11** on Windows and Linux. Zen Mode+ stays active. The operating system and VS Code control window buttons and corners. |
-| Exit and restore the workspace | Run **Daily Notes: Exit Zen Mode+**. Without VSCode Neovim you can also press **Esc** twice. |
+| Exit and restore the workspace | Run **Daily Notes: Toggle Zen Mode+** again. |
 
-Zen Mode+ keeps the original text editor, cursor, undo history, and save commands. With VSCode Neovim, **Esc** remains available to leave Insert mode. You can assign a preferred shortcut to `daily-notes.exitZenMode`.
+Zen Mode+ keeps the original editor, cursor, undo history, and save commands. VSCode Neovim handles **Esc** and **Ctrl+C** in Insert mode. To assign a shortcut for entering and leaving Zen Mode+, bind `daily-notes.toggleZenMode`.
 
 Zen Mode+ uses your editor theme's background. The [experimental Code - OSS patch](code-oss/README.md) is optional. Standard VS Code hides the experimental blur command.
 
-Zen Mode+ temporarily writes workspace settings. Daily Notes excludes the affected settings file from its own Git commits while the mode is active. Use the Daily Notes exit command to restore those settings, especially if you normally hide line numbers. VS Code's own Zen toggle can leave temporary settings in place. Daily Notes preserves settings you changed during the session and retries interrupted restoration on the next activation in the same workspace.
+Zen Mode+ temporarily writes workspace settings. Daily Notes excludes the affected settings file from its own Git commits while the mode is active. If VS Code leaves native Zen separately, use **Daily Notes: Toggle Zen Mode+** to restore the workspace. Daily Notes preserves settings you changed during the session and retries interrupted restoration on the next activation in the same workspace.
 
 ## Note templates
 

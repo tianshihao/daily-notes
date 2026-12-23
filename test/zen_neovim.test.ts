@@ -15,7 +15,7 @@ if (process.env.DAILY_NOTES_TEST_NEOVIM === "1") {
   suite("Zen Mode+ with VSCode Neovim", function () {
     this.timeout(45000);
 
-    test("keeps normal motions and insert mode in the same editor across blur and exit", async () => {
+    test("keeps Zen Mode+ active when Ctrl+C and Escape leave Insert mode", async () => {
       const neovim = vscode.extensions.getExtension("asvetliakov.vscode-neovim");
       assert.ok(neovim, "The Neovim integration test requires asvetliakov.vscode-neovim.");
       const folder = vscode.workspace.workspaceFolders?.[0];
@@ -26,7 +26,13 @@ if (process.env.DAILY_NOTES_TEST_NEOVIM === "1") {
       const editor = await vscode.window.showTextDocument(document, { preview: false });
       const execute = vscode.commands.executeCommand;
 
-      async function append(line: number, text: string) {
+      let active = false;
+      const toggle = "daily-notes.toggleZenMode";
+      const bindings: { key: string; command: string; when: string }[] = neovim.packageJSON.contributes.keybindings;
+      const ctrlC = bindings.find(entry => entry.key === "ctrl+c" && entry.when.includes("neovim.ctrlKeysInsert.c"));
+      assert.ok(ctrlC, "Expected the Neovim Ctrl+C binding for Insert mode.");
+
+      async function append(line: number, text: string, leaveInsert: string) {
         assert.ok(vscode.window.activeTextEditor === editor, "Expected the original text editor.");
         const start = document.lineAt(line).text;
         const at = (column: number) => editor.selection.active.isEqual(new vscode.Position(line, column));
@@ -36,30 +42,35 @@ if (process.env.DAILY_NOTES_TEST_NEOVIM === "1") {
         await waitFor(() => at(start.length), "A should enter insert mode at the end of the line.");
         await execute("type", { text });
         await waitFor(() => document.lineAt(line).text === start + text, "Insert mode should write to the note.");
-        await execute("vscode-neovim.escape");
-        await waitFor(() => at(start.length + text.length - 1), "Escape should move back one character.");
+        await execute(leaveInsert);
+        await waitFor(() => at(start.length + text.length - 1), "Leaving Insert mode should move back one character.");
       }
 
       try {
         await neovim.activate();
-        await execute("daily-notes.toggleZenMode");
-        await append(1, " 日出");
+        await execute(toggle);
+        active = true;
+        await append(1, " 日出", ctrlC.command);
         await execute("daily-notes.toggleZenBlur");
         assert.equal(vscode.workspace.getConfiguration(undefined, document).get("editor.scrollbar.vertical"), "hidden");
-        await append(2, " 月升");
+        await append(2, " 月升", "vscode-neovim.escape");
+        assert.equal(vscode.workspace.getConfiguration(undefined, document).get("editor.lineNumbers"), "off");
         if (process.env.DAILY_NOTES_TEST_NATIVE_BLUR === "1") {
           const native = "workbench.action.toggleZenEditorBlur";
           assert.equal(await execute(native), "off", "Glass should have stayed on while typing.");
           assert.equal(await execute(native), "on");
         }
-        await execute("daily-notes.exitZenMode");
+        await execute(toggle);
+        active = false;
         assert.ok(vscode.window.activeTextEditor === editor);
         assert.equal(document.getText(), "# Journal\nFirst 日出\nSecond 月升\n");
         assert.ok(document.isDirty);
         await execute("vscode-neovim.send", "gg0");
         await waitFor(() => editor.selection.active.isEqual(new vscode.Position(0, 0)), "gg should work after exit.");
       } finally {
-        await execute("daily-notes.exitZenMode");
+        if (active) {
+          await execute(toggle);
+        }
         if (document.isDirty) {
           await document.save();
         }

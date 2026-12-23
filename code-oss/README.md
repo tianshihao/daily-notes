@@ -27,7 +27,7 @@ Set `VSCODE_NEOVIM_EXTENSION` to the extension's directory, including its versio
 1. Enable `workbench.experimental.modernUI` and `workbench.modernUIFrostedGlass`. Keep `editor.experimentalGpuAcceleration` at its default `off` for DOM text rendering. The glass layer itself needs GPU compositing.
 2. Open a workspace folder and a Markdown file. Run **Daily Notes: Toggle Zen Mode+**, then **Daily Notes: Toggle Zen Blur**. The patch requests a native system backdrop and uses no bundled background, screenshots, or screen-recording permissions.
 3. Adjust `workbench.modernUIFrostedGlassOpacity` to change both the editor tint and the Command Palette. High contrast, reduced transparency, and unavailable GPU compositing suppress blur.
-4. Run **Daily Notes: Exit Zen Mode+** to restore workspace settings. The native command for leaving Zen Mode also clears the effect in the patched build.
+4. Run **Daily Notes: Toggle Zen Mode+** again to restore workspace settings. The native command for leaving Zen Mode also clears the effect in the patched build.
 
 The desktop layer uses [Electron vibrancy and background materials](https://www.electronjs.org/docs/latest/api/base-window#winsetvibrancytype-macos). macOS uses the under-window material. Windows 11 build 22621 and later use Acrylic. Linux and older Windows versions keep the editor opaque. The operating system controls desktop blur strength and may limit transparency in full screen. The Command Palette's 12 px CSS filter applies to the workbench layer only. The window and text remain at full opacity.
 

@@ -18,16 +18,16 @@ export class ZenMode {
       .then(undefined, error => Logger.error("Zen command availability", error));
     const register = vscode.commands.registerCommand;
     context.subscriptions.push(
-      register("daily-notes.toggleZenMode", () => this.run(() => this.active ? this.exit() : this.enter())),
-      register("daily-notes.exitZenMode", () => this.run(() => this.exit())),
+      register("daily-notes.toggleZenMode", () => this.run(() =>
+        this.active || this.settings.pending ? this.exit() : this.enter()
+      )),
       register("daily-notes.toggleZenBlur", () => this.run(() => this.toggleBlur())),
       vscode.window.onDidChangeTextEditorOptions(({ textEditor, options }) => {
-        // VS Code restores the configured line numbers when leaving Zen from the View menu.
-        // Neovim also synchronizes line numbers when changing buffers or modes.
-        if (this.active && !vscode.extensions.getExtension("asvetliakov.vscode-neovim")?.isActive &&
-            textEditor === vscode.window.activeTextEditor &&
-            options.lineNumbers !== vscode.TextEditorLineNumbersStyle.Off) {
-          void this.run(() => this.exit());
+        // Modal editors can change line numbers when switching modes.
+        if (this.active && textEditor === vscode.window.activeTextEditor &&
+            options.lineNumbers !== vscode.TextEditorLineNumbersStyle.Off &&
+            vscode.workspace.getConfiguration("zenMode").get("hideLineNumbers")) {
+          textEditor.options = { lineNumbers: vscode.TextEditorLineNumbersStyle.Off };
         }
       }),
     );
