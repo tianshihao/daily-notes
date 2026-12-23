@@ -68,6 +68,51 @@ suite("Git repository", function () {
     assert.equal(git(repository, "status", "--porcelain", "--", "notes"), "");
   });
 
+  test("protects staged settings during Zen and commits restored settings after Zen exits", async () => {
+    const settings = path.join(notebook, ".vscode", "settings.json");
+    fs.mkdirSync(path.dirname(settings));
+    fs.writeFileSync(settings, "Original\n");
+    git(notebook, "add", ".vscode/settings.json");
+    git(notebook, "commit", "-qm", "Add settings");
+    fs.writeFileSync(settings, "Staged\n");
+    git(notebook, "add", ".vscode/settings.json");
+    fs.writeFileSync(settings, "Temporary\n");
+    let protectedFile: string | undefined = settings;
+    gitRepository = new GitRepository(notebook, undefined, () => protectedFile);
+
+    await gitRepository.commit("Skip settings-only changes");
+    assert.equal(git(repository, "log", "-1", "--format=%s"), "Add settings");
+    fs.writeFileSync(note, "Updated note\n");
+    await gitRepository.commit("Update note");
+
+    assert.equal(git(repository, "show", "HEAD:notes/today.md"), "Updated note");
+    assert.equal(git(repository, "show", "HEAD:notes/.vscode/settings.json"), "Original");
+    assert.equal(git(repository, "show", ":notes/.vscode/settings.json"), "Staged");
+    assert.equal(fs.readFileSync(settings, "utf8"), "Temporary\n");
+
+    fs.writeFileSync(settings, "Restored\n");
+    protectedFile = undefined;
+    await gitRepository.commit("Update settings");
+    assert.equal(git(repository, "show", "HEAD:notes/.vscode/settings.json"), "Restored");
+  });
+
+  test("sync excludes only the literal workspace path inside the notebook", async () => {
+    const remote = addTestRemote(directory, repository);
+    const name = "notes [1].code-workspace";
+    let protectedFile = path.join(notebook, name);
+    gitRepository = new GitRepository(notebook, undefined, () => protectedFile);
+    fs.writeFileSync(protectedFile, "Temporary\n");
+    fs.writeFileSync(path.join(notebook, "notes 1.code-workspace"), "Other workspace\n");
+
+    await gitRepository.sync("Sync notebook");
+
+    assert.equal(git(remote, "ls-tree", "-r", "--name-only", "main"), "notes/notes 1.code-workspace\nnotes/today.md");
+    assert.equal(git(notebook, "ls-files", "--others"), name);
+    protectedFile = path.join(directory, name);
+    await gitRepository.commit("Commit local workspace");
+    assert.equal(git(repository, "show", `HEAD:notes/${name}`), "Temporary");
+  });
+
   test("syncs the checked-out branch to its differently named upstream on a local remote", async () => {
     const remote = addTestRemote(directory, repository);
     git(repository, "checkout", "-qb", "journal");
@@ -234,11 +279,13 @@ suite("Git repository", function () {
       return pendingSave;
     });
     const sync = pausedRepository.sync("Sync notebook");
+    const drained = pausedRepository.waitForPendingOperations();
     const timeout = new AbortController();
     try {
       await saving;
       const details = await Promise.race([
         pausedRepository.getSyncRemotes(),
+        drained,
         delay(3000, undefined, { signal: timeout.signal }).then(() => {
           throw new Error("Remote check blocked on a queued sync.");
         }),
@@ -247,7 +294,7 @@ suite("Git repository", function () {
     } finally {
       timeout.abort();
       resumeSave();
-      await sync;
+      await Promise.all([sync, drained]);
       pausedRepository.dispose();
     }
   });

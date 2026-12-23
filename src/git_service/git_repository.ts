@@ -1,5 +1,5 @@
 import { lstat, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import type { SimpleGit } from "simple-git";
 
 const pendingRemoteKey = (branch: string) => `branch.${branch}.dailyNotesPendingRemote`;
@@ -16,8 +16,16 @@ async function listRemotes(git: SimpleGit): Promise<string[]> {
   return (await git.raw("remote")).trimEnd().split("\n").filter(Boolean);
 }
 
-async function hasNotebookChanges(git: SimpleGit): Promise<boolean> {
-  const options = ["--porcelain=v1", "-z", "--untracked-files=all", "--", "."];
+function notebookPathspec(notebook: string, protectedFile?: string): string[] {
+  const file = protectedFile && relative(notebook, protectedFile);
+  if (!file || file === ".." || file.startsWith(".." + sep) || isAbsolute(file)) {
+    return ["."];
+  }
+  return [".", `:(exclude,literal)${file.split(sep).join("/")}`];
+}
+
+async function hasNotebookChanges(git: SimpleGit, paths: string[]): Promise<boolean> {
+  const options = ["--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths];
   // A branch header avoids simple-git's extra wait when a command produces no output.
   const status = await git.raw("status", "--branch", "--no-ahead-behind", ...options).catch((error: unknown) => {
     if (!(error instanceof Error) || !error.message.includes("no-ahead-behind")) {
@@ -55,11 +63,16 @@ export class GitRepository {
 
   constructor(
     private readonly notebookPath: string,
-    private readonly savePendingEdits?: (signal: AbortSignal) => Promise<void>
+    private readonly savePendingEdits?: (signal: AbortSignal) => Promise<void>,
+    private readonly protectedSettingsFile?: () => string | undefined
   ) {}
 
   commit(message: string): Promise<void> {
     return this.run((git) => this.commitNotebook(git, message));
+  }
+
+  waitForPendingOperations(): Promise<void> {
+    return this.queue;
   }
 
   async getSyncRemotes(): Promise<{ remotes: string[]; branch?: string }> {
@@ -209,22 +222,23 @@ export class GitRepository {
   }
 
   private async commitNotebook(git: SimpleGit, message: string): Promise<void> {
-    if (!(await hasNotebookChanges(git))) {
+    const paths = notebookPathspec(this.notebookPath, this.protectedSettingsFile?.());
+    if (!(await hasNotebookChanges(git, paths))) {
       return;
     }
     this.lifetime.signal.throwIfAborted();
-    await git.raw("add", "-A", "--", ".");
+    await git.raw("add", "-A", "--", ...paths);
     const changes = await git.raw(
       "diff", "--cached", "--name-status", "--no-renames",
-      "--relative", "-z", "--", "."
+      "--relative", "-z", "--", ...paths
     );
     if (!changes) {
       return;
     }
     await this.checkStagedDeletions(changes);
     this.lifetime.signal.throwIfAborted();
-    // --only leaves staged files outside a nested notebook in the index.
-    await git.raw("commit", "--only", "-m", message, "--", ".");
+    // --only preserves staged changes outside the selected paths.
+    await git.raw("commit", "--only", "-m", message, "--", ...paths);
   }
 
   private async checkStagedDeletions(changes: string): Promise<void> {

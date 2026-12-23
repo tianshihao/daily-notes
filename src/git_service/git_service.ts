@@ -23,6 +23,8 @@ export class GitService implements vscode.Disposable {
   private session?: { folder: vscode.WorkspaceFolder; repository: GitRepository };
   private interval?: number;
 
+  constructor(private readonly protectedSettingsFile?: () => string | undefined) {}
+
   configure(folder: vscode.WorkspaceFolder | undefined): void {
     if (!folder || !configManager.get("enableGit")) {
       this.dispose();
@@ -32,7 +34,9 @@ export class GitService implements vscode.Disposable {
     const changed = this.session?.folder.uri.toString() !== folder.uri.toString();
     if (changed) {
       this.dispose();
-      const repository = new GitRepository(folder.uri.fsPath, (signal) => saveNotebookEditors(folder, signal));
+      const repository = new GitRepository(
+        folder.uri.fsPath, (signal) => saveNotebookEditors(folder, signal), this.protectedSettingsFile
+      );
       this.session = { folder, repository };
     }
 
@@ -61,6 +65,10 @@ export class GitService implements vscode.Disposable {
 
   async sync(): Promise<void> {
     return this.requireRepository().sync(this.commitMessage());
+  }
+
+  waitForPendingOperations(): Promise<void> {
+    return this.session?.repository.waitForPendingOperations() ?? Promise.resolve();
   }
 
   async prepareAutoSync(
