@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.5 (2026-12-23)
+
+- Add **Toggle Zen Mode+** for writing without visible scrollbars, tabs, or sidebars. Keep the current window size, switch full screen independently, and open the terminal in a maximized panel.
+- Keep the native text editor and VSCode Neovim active throughout Zen Mode+. Use **Exit Zen Mode+** to restore your workspace settings.
+- Exclude temporary Zen Mode+ settings from Daily Notes commits and syncs.
+
 ## 1.0.4 (2026-12-02)
 
 - Use **Append to Today's Note** to capture a line from the Command Palette while staying in your current editor. Daily Notes creates today's note from its template when needed and separates the new entry from existing text with a blank line.
