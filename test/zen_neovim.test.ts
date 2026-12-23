@@ -55,6 +55,7 @@ if (process.env.DAILY_NOTES_TEST_NEOVIM === "1") {
         assert.equal(vscode.workspace.getConfiguration(undefined, document).get("editor.scrollbar.vertical"), "hidden");
         await append(2, " 月升", "vscode-neovim.escape");
         assert.equal(vscode.workspace.getConfiguration(undefined, document).get("editor.lineNumbers"), "off");
+        assert.equal(vscode.workspace.getConfiguration().get("window.title"), "\u200b");
         if (process.env.DAILY_NOTES_TEST_NATIVE_BLUR === "1") {
           const native = "workbench.action.toggleZenEditorBlur";
           assert.equal(await execute(native), "off", "Glass should have stayed on while typing.");

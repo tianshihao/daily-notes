@@ -16,13 +16,14 @@ suite("Zen Mode+", function () {
   }
 
   const expected = {
-    "workbench.panel.opensMaximized": "always",
     "editor.scrollbar.horizontal": "hidden",
     "editor.scrollbar.vertical": "hidden",
-    "zenMode.fullScreen": false,
+    "window.title": "\u200b",
+    "window.commandCenter": false,
+    "editor.lineNumbers": "off",
     "zenMode.showTabs": "none",
+    "workbench.editor.editorActionsLocation": "hidden",
     "breadcrumbs.enabled": false,
-    "editor.minimap.enabled": false,
   };
   let document: vscode.TextDocument;
   let original: Record<string, unknown>;
@@ -111,9 +112,7 @@ suite("Zen Mode+", function () {
   });
 
   test("keeps a long Markdown note editable and scrollable and restores workspace settings", async () => {
-    await update("workbench.panel.opensMaximized", "never");
     await update("zenMode.showTabs", "single");
-    await update("editor.minimap.enabled", undefined);
     const before = workspaceValues();
 
     await toggleZen();
@@ -149,6 +148,42 @@ suite("Zen Mode+", function () {
     await toggleZen();
     await toggleZen();
     assert.deepEqual(workspaceValues(), changed);
+  });
+
+  test("respects native Zen preferences, Markdown wrapping and CodeLens", async () => {
+    const preferences = {
+      "zenMode.centerLayout": false,
+      "zenMode.hideLineNumbers": false,
+      "workbench.panel.opensMaximized": "never",
+      "editor.lineNumbers": "relative",
+      "editor.codeLens": true,
+      "editor.wordWrap": "bounded",
+      "editor.wordWrapColumn": 80,
+    };
+    const config = () => vscode.workspace.getConfiguration(undefined, document);
+    const before = Object.keys(preferences).map(key => [key, config().inspect(key)?.workspaceValue] as const);
+    const fullScreen = config().get("zenMode.fullScreen");
+    const originalWrap = config().inspect("editor.wordWrap")?.workspaceLanguageValue;
+    try {
+      for (const [key, value] of Object.entries(preferences)) {
+        await update(key, value);
+      }
+      await config().update("editor.wordWrap", "bounded", vscode.ConfigurationTarget.Workspace, true);
+      await toggleZen();
+      for (const [key, value] of Object.entries(preferences)) {
+        assert.equal(config().get(key), value, key);
+      }
+      assert.equal(config().get("zenMode.fullScreen"), fullScreen);
+      assert.equal(config().get("editor.scrollbar.vertical"), "hidden");
+    } finally {
+      if (active) {
+        await toggleZen();
+      }
+      await config().update("editor.wordWrap", originalWrap, vscode.ConfigurationTarget.Workspace, true);
+      for (const [key, value] of before) {
+        await update(key, value);
+      }
+    }
   });
 
   test("keeps the dirty native editor, selection and tab when the host has no blur support", async function () {
@@ -203,11 +238,12 @@ suite("Zen Mode+", function () {
   test("opens the native terminal in the panel and keeps Zen Mode+ when it closes", async () => {
     await vscode.window.showTextDocument(document);
     const existing = new Set(vscode.window.terminals);
+    const panel = vscode.workspace.getConfiguration().get("workbench.panel.opensMaximized");
     await toggleZen();
     try {
       await vscode.commands.executeCommand("workbench.action.terminal.toggleTerminal");
       await waitFor(() => !!vscode.window.activeTerminal, "The native terminal should open.");
-      assert.equal(vscode.workspace.getConfiguration().get("workbench.panel.opensMaximized"), "always");
+      assert.equal(vscode.workspace.getConfiguration().get("workbench.panel.opensMaximized"), panel);
       await vscode.commands.executeCommand("workbench.action.closePanel");
       await waitFor(() => vscode.window.activeTextEditor?.document === document, "The note should reappear.");
       assert.equal(workspaceValues()["editor.scrollbar.vertical"], "hidden");

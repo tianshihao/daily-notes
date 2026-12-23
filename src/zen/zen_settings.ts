@@ -2,39 +2,21 @@ import { isDeepStrictEqual } from "node:util";
 import * as vscode from "vscode";
 
 const overrides = {
-  "zenMode.fullScreen": false,
-  "zenMode.restore": false,
-  "zenMode.centerLayout": true,
-  "zenMode.hideActivityBar": true,
-  "zenMode.hideStatusBar": true,
-  "zenMode.hideLineNumbers": true,
   "zenMode.showTabs": "none",
-  "zenMode.silentNotifications": true,
   "window.commandCenter": false,
-  "workbench.navigationControl.enabled": false,
+  // Empty titles fall back to the application name.
+  "window.title": "\u200b",
+  "chat.titleBar.openInAgentsWindow.enabled": false,
+  "chat.titleBar.signIn.enabled": false,
+  "workbench.notifications.showInTitleBar": false,
   "workbench.layoutControl.enabled": false,
   "workbench.editor.editorActionsLocation": "hidden",
-  "workbench.panel.opensMaximized": "always",
   "breadcrumbs.enabled": false,
-  "editor.minimap.enabled": false,
   "editor.lineNumbers": "off",
-  "editor.stickyScroll.enabled": false,
   "editor.scrollbar.horizontal": "hidden",
   "editor.scrollbar.vertical": "hidden",
   "editor.scrollbar.verticalScrollbarSize": 0,
   "editor.scrollbar.horizontalScrollbarSize": 0,
-  "editor.wordWrap": "on",
-  "editor.scrollBeyondLastLine": false,
-  "editor.overviewRulerBorder": false,
-  "editor.hideCursorInOverviewRuler": true,
-  "editor.glyphMargin": false,
-  "editor.folding": false,
-  "editor.guides.indentation": false,
-  "editor.renderLineHighlight": "none",
-  "editor.rulers": [],
-  "editor.codeLens": false,
-  "editor.inlayHints.enabled": "off",
-  "editor.lightbulb.enabled": "off",
 } as const;
 
 interface Change {
@@ -116,19 +98,15 @@ export class ZenSettings {
     for (const key of Object.keys(overrides) as Change["key"][]) {
       const applied = overrides[key];
       const values = base.inspect(key);
-      // Neovim reads the editor configuration independently of the Zen layout.
-      if (key === "editor.lineNumbers" && !vscode.extensions.getExtension("asvetliakov.vscode-neovim")) {
+      if (!values || values.defaultValue === undefined) {
         continue;
       }
-      if (!values || values.defaultValue === undefined) {
+      if (key === "editor.lineNumbers" && !base.get("zenMode.hideLineNumbers")) {
         continue;
       }
       // Restoring these controls can make VS Code enable the title bar globally.
       if (titleHidden && (key === "window.commandCenter" || key === "workbench.layoutControl.enabled" ||
           key === "workbench.editor.editorActionsLocation")) {
-        continue;
-      }
-      if (key === "workbench.navigationControl.enabled" && (titleHidden || !base.get("window.commandCenter"))) {
         continue;
       }
       if (!isDeepStrictEqual(base.get(key), applied)) {

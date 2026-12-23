@@ -44,13 +44,13 @@ If setup prompts again, open the notebook folder itself in VS Code and set `dail
 
 ## Zen Mode+
 
-Open a folder and run **Daily Notes: Toggle Zen Mode+** from the Command Palette. The native editor stays in the current window, with sidebars, tabs, the status bar, line numbers, minimap, and scrollbars hidden. Long notes wrap and scroll inside the same window. Use your keyboard, mouse wheel, or trackpad to move through the text.
+Open a folder and run **Daily Notes: Toggle Zen Mode+** from the Command Palette. Run the same command again to exit. Zen Mode+ uses VS Code's Zen layout and hides the editor tabs, toolbar, breadcrumbs, window title text, and scrollbars. Scroll with the keyboard, mouse wheel, or trackpad. Markdown wrapping, CodeLens, and GitLens keep your existing settings.
 
 | Action | How |
 | --- | --- |
 | Open the Command Palette | Press **Cmd+Shift+P** on macOS or **Ctrl+Shift+P** on Windows and Linux. |
-| Toggle the integrated terminal | Press **Ctrl+backtick**. VS Code opens the panel maximized where its alignment supports it. This also affects other panel views while Zen Mode+ is active. |
-| Enter or leave full screen | Press **Ctrl+Cmd+F** on macOS or **F11** on Windows and Linux. Zen Mode+ stays active. The operating system and VS Code control window buttons and corners. |
+| Toggle the integrated terminal | Press **Ctrl+backtick**. The panel follows your usual VS Code layout. |
+| Enter full screen | Like native Zen, Zen Mode+ enters full screen by default and respects `zenMode.fullScreen` and `zenMode.centerLayout`. |
 | Exit and restore the workspace | Run **Daily Notes: Toggle Zen Mode+** again. |
 
 Zen Mode+ keeps the original editor, cursor, undo history, and save commands. VSCode Neovim handles **Esc** and **Ctrl+C** in Insert mode. To assign a shortcut for entering and leaving Zen Mode+, bind `daily-notes.toggleZenMode`.
