@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.6 (2026-12-23)
+
+- Use **Toggle Zen Mode+** to enter and exit. Pressing **Ctrl+C** or **Esc** to leave Insert mode in Vim or Neovim keeps Zen Mode+ active.
+- Enter full screen by default and follow VS Code's Zen and terminal layout preferences. Hide the editor header, breadcrumbs, title text, and scrollbars while preserving Markdown wrapping and CodeLens.
+- Apply temporary workspace settings in a single batch to reduce layout updates.
+
 ## 1.0.5 (2026-12-23)
 
 - Add **Toggle Zen Mode+** for writing without visible scrollbars, tabs, or sidebars. Keep the current window size, switch full screen independently, and open the terminal in a maximized panel.
