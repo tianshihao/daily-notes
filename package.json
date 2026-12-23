@@ -48,6 +48,11 @@
         "category": "Daily Notes"
       },
       {
+        "command": "daily-notes.toggleZenBlur",
+        "title": "Toggle Zen Blur",
+        "category": "Daily Notes"
+      },
+      {
         "command": "daily-notes.helloWorld",
         "title": "Hello World",
         "category": "Daily Notes"
@@ -176,6 +181,10 @@
         {
           "command": "daily-notes.exitZenMode",
           "when": "dailyNotes.zenMode"
+        },
+        {
+          "command": "daily-notes.toggleZenBlur",
+          "when": "dailyNotes.zenMode && dailyNotes.zenBlurAvailable && editorLangId == markdown"
         },
         {
           "command": "daily-notes.toggleEnableGit",

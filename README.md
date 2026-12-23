@@ -55,6 +55,8 @@ Open a folder and run **Daily Notes: Toggle Zen Mode+** from the Command Palette
 
 Zen Mode+ keeps the original text editor, cursor, undo history, and save commands. With VSCode Neovim, **Esc** remains available to leave Insert mode. You can assign a preferred shortcut to `daily-notes.exitZenMode`.
 
+Zen Mode+ uses your editor theme's background. The [experimental Code - OSS patch](code-oss/README.md) is optional. Standard VS Code hides the experimental blur command.
+
 Zen Mode+ temporarily writes workspace settings. Daily Notes excludes the affected settings file from its own Git commits while the mode is active. Use the Daily Notes exit command to restore those settings, especially if you normally hide line numbers. VS Code's own Zen toggle can leave temporary settings in place. Daily Notes preserves settings you changed during the session and retries interrupted restoration on the next activation in the same workspace.
 
 ## Note templates

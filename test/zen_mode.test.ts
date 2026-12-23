@@ -109,6 +109,7 @@ suite("Zen Mode+", function () {
     const before = workspaceValues();
 
     await vscode.commands.executeCommand(toggle);
+    assert.ok((await vscode.commands.getCommands()).includes("daily-notes.toggleZenBlur"));
     const config = vscode.workspace.getConfiguration();
     for (const [key, value] of Object.entries(expected)) {
       assert.equal(config.get(key), value, key);
@@ -141,7 +142,10 @@ suite("Zen Mode+", function () {
     assert.deepEqual(workspaceValues(), changed);
   });
 
-  test("keeps the dirty native editor, selection and tab when entering Zen Mode+", async () => {
+  test("keeps the dirty native editor, selection and tab when the host has no blur support", async function () {
+    if ((await vscode.commands.getCommands()).includes("workbench.action.toggleZenEditorBlur")) {
+      this.skip();
+    }
     const editor = await vscode.window.showTextDocument(document);
     const cursor = new vscode.Position(500, 2);
     editor.selection = new vscode.Selection(cursor, cursor);
@@ -150,6 +154,7 @@ suite("Zen Mode+", function () {
     const group = vscode.window.tabGroups.activeTabGroup;
     const before = group.tabs.length;
     await vscode.commands.executeCommand(toggle);
+    await vscode.commands.executeCommand("daily-notes.toggleZenBlur");
     assert.ok(vscode.window.activeTextEditor === editor);
     assert.ok(group.activeTab?.input instanceof vscode.TabInputText);
     assert.ok(editor.selection.active.isEqual(cursor));
@@ -157,6 +162,33 @@ suite("Zen Mode+", function () {
     assert.equal(document.getText(), text);
     assert.ok(document.isDirty);
     assert.equal(workspaceValues()["zenMode.showTabs"], "none");
+  });
+
+  test("uses the workbench blur command without replacing the editor or intercepting save", async function () {
+    const command = "workbench.action.toggleZenEditorBlur";
+    if ((await vscode.commands.getCommands()).includes(command)) {
+      this.skip();
+    }
+    const editor = await vscode.window.showTextDocument(document);
+    let toggles = 0;
+    const host = vscode.commands.registerCommand(command, () => ++toggles % 2 ? "on" : "off");
+    try {
+      await vscode.commands.executeCommand("daily-notes.toggleZenBlur");
+      assert.equal(toggles, 0);
+      await vscode.commands.executeCommand(toggle);
+      await vscode.commands.executeCommand("daily-notes.toggleZenBlur");
+      assert.equal(toggles, 1);
+      assert.ok(vscode.window.activeTextEditor === editor);
+      assert.ok(await editor.edit(edit => edit.insert(document.lineAt(2).range.end, " 🌙")));
+      await vscode.commands.executeCommand("workbench.action.files.save");
+      assert.equal(document.isDirty, false);
+      assert.equal(await readFile(document.uri.fsPath, "utf8"), document.getText());
+      await vscode.commands.executeCommand("daily-notes.toggleZenBlur");
+      assert.equal(toggles, 2);
+      assert.ok(vscode.window.activeTextEditor === editor);
+    } finally {
+      host.dispose();
+    }
   });
 
   test("opens the native terminal in the panel and keeps Zen Mode+ when it closes", async () => {

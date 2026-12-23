@@ -21,6 +21,8 @@ writeFileSync(join(data, 'User', 'settings.json'), JSON.stringify({
   'extensions.autoCheckUpdates': false,
   'extensions.autoUpdate': false,
   'workbench.startupEditor': 'none',
+  'workbench.experimental.modernUI': true,
+  'workbench.modernUIFrostedGlass': true,
 }));
 
 export default defineConfig({

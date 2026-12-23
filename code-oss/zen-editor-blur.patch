@@ -1,0 +1,227 @@
+diff --git a/src/vs/workbench/workbench.desktop.main.ts b/src/vs/workbench/workbench.desktop.main.ts
+--- a/src/vs/workbench/workbench.desktop.main.ts
++++ b/src/vs/workbench/workbench.desktop.main.ts
+@@ -214,4 +214,5 @@
+ // Modern UI
+ import './contrib/modernUI/electron-browser/frostedGlass.contribution.js';
++import './contrib/modernUI/electron-browser/zenEditorBlur.contribution.js';
+ 
+ // Emergency Alert
+diff --git a/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css b/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css
+--- a/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css
++++ b/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css
+@@ -140,4 +140,29 @@
+ 			}
+ 
++			/* Keep native vibrancy behind the editor, never on the text or widgets. */
++			&.daily-notes-zen-blur:has(.editor-instance[data-mode-id="markdown"] > .monaco-editor) {
++				&, & .monaco-grid-view:has(.part.editor),
++				& .part.editor, & .part.editor > .content, & .part.editor .centered-layout-margin,
++				& .editor-container:has(> .editor-instance[data-mode-id="markdown"]) {
++					background-color: transparent !important;
++				}
++
++				& .part.editor > .content {
++					--modern-ui-glass-background: color-mix(in srgb, var(--vscode-editor-background) var(--modern-ui-glass-opacity, 80%), transparent);
++					position: relative;
++				}
++
++				& .editor-instance[data-mode-id="markdown"] > .monaco-editor {
++					background-color: transparent;
++
++					& > .overflow-guard > .editor-scrollable > .lines-content.monaco-editor-background,
++					& > .overflow-guard > .margin,
++					& > .overflow-guard > .margin > .margin-view-overlays {
++						background-color: transparent;
++					}
++				}
++			}
++
++			&.daily-notes-zen-blur:has(.editor-instance[data-mode-id="markdown"] > .monaco-editor) .part.editor > .content,
+ 			& .quick-input-widget:not(.quick-input-widget-overlay),
+ 			& .action-widget,
+diff --git a/src/vs/workbench/contrib/modernUI/electron-browser/zenEditorBlur.contribution.ts b/src/vs/workbench/contrib/modernUI/electron-browser/zenEditorBlur.contribution.ts
+new file mode 100644
+--- /dev/null
++++ b/src/vs/workbench/contrib/modernUI/electron-browser/zenEditorBlur.contribution.ts
+@@ -0,0 +1,68 @@
++import { Disposable, toDisposable } from '../../../../base/common/lifecycle.js';
++import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
++import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
++import { INativeHostService } from '../../../../platform/native/common/native.js';
++import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
++import { IWorkbenchLayoutService } from '../../../services/layout/browser/layoutService.js';
++
++class ZenEditorBlur extends Disposable implements IWorkbenchContribution {
++	static readonly ID = 'workbench.contrib.zenEditorBlur';
++
++	constructor(
++		@IWorkbenchLayoutService layout: IWorkbenchLayoutService,
++		@IContextKeyService context: IContextKeyService,
++		@ICommandService commands: ICommandService,
++		@INativeHostService native: INativeHostService,
++	) {
++		super();
++
++		const host = layout.mainContainer;
++		const blur = 'daily-notes-zen-blur';
++		let requested = false;
++		const clear = async () => {
++			if (requested) {
++				requested = false;
++				host.classList.remove(blur);
++				await native.setZenWindowBlur(false);
++			}
++		};
++		this._register(toDisposable(() => void clear()));
++		this._register(CommandsRegistry.registerCommand('workbench.action.toggleZenEditorBlur', async () => {
++			if (requested) {
++				await clear();
++				return 'off';
++			}
++			if (!layout.isZenModeActive() || !host.classList.contains('modern-ui-frosted-glass') ||
++				host.querySelector('.editor-instance[data-mode-id="markdown"] > .monaco-editor.editor-view-gpu')) {
++				return 'unavailable';
++			}
++
++			requested = true;
++			try {
++				if (!await native.setZenWindowBlur(true)) {
++					requested = false;
++					return 'unsupported';
++				}
++				if (!requested || !layout.isZenModeActive()) {
++					await clear();
++					return 'off';
++				}
++				host.classList.add(blur);
++				return 'on';
++			} catch (error) {
++				await clear();
++				throw error;
++			}
++		}));
++		this._register(layout.onDidChangeZenMode(active => {
++			if (!active) {
++				void clear();
++				if (context.getContextKeyValue('dailyNotes.zenMode')) {
++					void commands.executeCommand('daily-notes.exitZenMode');
++				}
++			}
++		}));
++	}
++}
++
++registerWorkbenchContribution2(ZenEditorBlur.ID, ZenEditorBlur, WorkbenchPhase.AfterRestored);
+diff --git a/src/vs/platform/windows/electron-main/zenWindowBlur.ts b/src/vs/platform/windows/electron-main/zenWindowBlur.ts
+new file mode 100644
+--- /dev/null
++++ b/src/vs/platform/windows/electron-main/zenWindowBlur.ts
+@@ -0,0 +1,44 @@
++import type { BrowserWindow } from 'electron';
++import { release } from 'os';
++import { isMacintosh, isWindows } from '../../../base/common/platform.js';
++
++const backgrounds = new WeakMap<BrowserWindow, string>();
++
++// Theme and layout updates can write a new splash color while the editor is transparent.
++export function setWindowThemeBackground(win: BrowserWindow, color: string): void {
++	if (backgrounds.has(win)) {
++		backgrounds.set(win, color);
++	} else {
++		win.setBackgroundColor(color);
++	}
++}
++
++export function setZenWindowBlur(win: BrowserWindow, enabled: boolean): boolean {
++	if (win.isDestroyed() || (!isMacintosh && !(isWindows && Number(release().split('.')[2]) >= 22621))) {
++		return false;
++	}
++
++	const previous = backgrounds.get(win);
++	if (enabled === (previous !== undefined)) {
++		return true;
++	}
++
++	const color = previous ?? win.getBackgroundColor();
++	try {
++		if (isMacintosh) {
++			win.setVibrancy(enabled ? 'under-window' : null);
++		} else {
++			win.setBackgroundMaterial(enabled ? 'acrylic' : 'none');
++		}
++		if (enabled) {
++			backgrounds.set(win, color);
++			win.setBackgroundColor('#00000000');
++		}
++		return true;
++	} finally {
++		if (!enabled) {
++			backgrounds.delete(win);
++			win.setBackgroundColor(color);
++		}
++	}
++}
+diff --git a/src/vs/platform/native/common/native.ts b/src/vs/platform/native/common/native.ts
+--- a/src/vs/platform/native/common/native.ts
++++ b/src/vs/platform/native/common/native.ts
+@@ -381,4 +381,5 @@
+ 	/** Hides a window without closing it, such as a floating window that shows again later. */
+ 	hideWindow(options?: INativeHostOptions): Promise<void>;
++	setZenWindowBlur(enabled: boolean): Promise<boolean>;
+ 	/** Sets the opacity of a window, from 0 (transparent) to 1 (opaque). Unsupported on Linux. */
+ 	setWindowOpacity(opacity: number, options?: INativeHostOptions): Promise<void>;
+diff --git a/src/vs/workbench/test/electron-browser/workbenchTestServices.ts b/src/vs/workbench/test/electron-browser/workbenchTestServices.ts
+--- a/src/vs/workbench/test/electron-browser/workbenchTestServices.ts
++++ b/src/vs/workbench/test/electron-browser/workbenchTestServices.ts
+@@ -134,4 +134,5 @@
+ 	async showWindow(options?: INativeHostOptions): Promise<void> { }
+ 	async hideWindow(options?: INativeHostOptions): Promise<void> { }
++	async setZenWindowBlur(enabled: boolean): Promise<boolean> { return false; }
+ 	async setWindowOpacity(opacity: number, options?: INativeHostOptions): Promise<void> { }
+ 	async setWindowIgnoreMouseEvents(ignore: boolean, options?: INativeHostOptions): Promise<void> { }
+diff --git a/src/vs/platform/native/electron-main/nativeHostMainService.ts b/src/vs/platform/native/electron-main/nativeHostMainService.ts
+--- a/src/vs/platform/native/electron-main/nativeHostMainService.ts
++++ b/src/vs/platform/native/electron-main/nativeHostMainService.ts
+@@ -39,4 +39,5 @@
+ import { defaultWindowState, ICodeWindow, LoadReason } from '../../window/electron-main/window.js';
+ import { AGENTS_LAUNCHER_IPC_CHANNEL, AgentsWindowOpenSource, IAgentsLauncherOptions, IColorScheme, IOpenedAuxiliaryWindow, IOpenedMainWindow, IOpenEmptyWindowOptions, IOpenWindowOptions, IPoint, IRectangle, IWindowFolderLocation, IWindowOpenable } from '../../window/common/window.js';
++import { setZenWindowBlur } from '../../windows/electron-main/zenWindowBlur.js';
+ import { IFolderLocationsMainService } from '../../windows/electron-main/folderLocationsMainService.js';
+ import { defaultBrowserWindowOptions, isBackgroundThrottlingAllowed, isHiddenWindowMode, IWindowsMainService, OpenContext } from '../../windows/electron-main/windows.js';
+@@ -105,4 +106,9 @@
+ 		this.onDidChangeAgentHostEditorState = this.agentsWindowInvitations.onDidChange;
+ 		this._register(windowsMainService.onDidDestroyWindow(window => this.agentsWindowInvitations.resetWindow(window.id, false)));
++		this._register(lifecycleMainService.onWillLoadWindow(({ window }) => {
++			if (window.win) {
++				setZenWindowBlur(window.win, false);
++			}
++		}));
+ 		this._register(lifecycleMainService.onWillLoadWindow(event => this.agentsWindowInvitations.resetWindow(event.window.id, event.reason === LoadReason.RELOAD)));
+ 
+@@ -532,4 +538,9 @@
+ 	async hideWindow(windowId: number | undefined, options?: INativeHostOptions): Promise<void> {
+ 		this.exactWindowById(windowId, options)?.win?.hide();
++	}
++
++	async setZenWindowBlur(windowId: number | undefined, enabled: boolean): Promise<boolean> {
++		const win = this.exactWindowById(windowId)?.win;
++		return win ? setZenWindowBlur(win, enabled) : false;
+ 	}
+ 
+diff --git a/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts b/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts
+--- a/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts
++++ b/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts
+@@ -15,4 +15,5 @@
+ import { ISingleFolderWorkspaceIdentifier, IWorkspaceIdentifier } from '../../workspace/common/workspace.js';
+ import { coalesce } from '../../../base/common/arrays.js';
++import { setWindowThemeBackground } from '../../windows/electron-main/zenWindowBlur.js';
+ import { getAllWindowsExcludingOffscreen } from '../../windows/electron-main/windows.js';
+ import { ILogService, LogLevel } from '../../log/common/log.js';
+@@ -329,5 +330,5 @@
+ 		for (const window of getAllWindowsExcludingOffscreen()) {
+ 			if (window.id === windowId) {
+-				window.setBackgroundColor(splash.colorInfo.background);
++				setWindowThemeBackground(window, splash.colorInfo.background);
+ 				break;
+ 			}

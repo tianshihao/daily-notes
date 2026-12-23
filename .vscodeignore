@@ -4,6 +4,8 @@ out/**
 node_modules/**
 src/**
 test/**
+code-oss/**
+dist/*.command
 .gitignore
 .yarnrc
 esbuild.js

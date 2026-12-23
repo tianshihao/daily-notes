@@ -15,7 +15,7 @@ if (process.env.DAILY_NOTES_TEST_NEOVIM === "1") {
   suite("Zen Mode+ with VSCode Neovim", function () {
     this.timeout(45000);
 
-    test("keeps normal motions and insert mode in the same editor across Zen Mode+ and exit", async () => {
+    test("keeps normal motions and insert mode in the same editor across blur and exit", async () => {
       const neovim = vscode.extensions.getExtension("asvetliakov.vscode-neovim");
       assert.ok(neovim, "The Neovim integration test requires asvetliakov.vscode-neovim.");
       const folder = vscode.workspace.workspaceFolders?.[0];
@@ -44,8 +44,14 @@ if (process.env.DAILY_NOTES_TEST_NEOVIM === "1") {
         await neovim.activate();
         await execute("daily-notes.toggleZenMode");
         await append(1, " 日出");
+        await execute("daily-notes.toggleZenBlur");
         assert.equal(vscode.workspace.getConfiguration(undefined, document).get("editor.scrollbar.vertical"), "hidden");
         await append(2, " 月升");
+        if (process.env.DAILY_NOTES_TEST_NATIVE_BLUR === "1") {
+          const native = "workbench.action.toggleZenEditorBlur";
+          assert.equal(await execute(native), "off", "Glass should have stayed on while typing.");
+          assert.equal(await execute(native), "on");
+        }
         await execute("daily-notes.exitZenMode");
         assert.ok(vscode.window.activeTextEditor === editor);
         assert.equal(document.getText(), "# Journal\nFirst 日出\nSecond 月升\n");
