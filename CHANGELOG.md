@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.7 (2026-12-27)
+
+- Fix Git commits and syncs in Zen Mode+ when Git ignores the `.vscode` directory. Temporary editor settings stay out of commits, and previously staged settings remain intact.
+
 ## 1.0.6 (2026-12-23)
 
 - Use **Toggle Zen Mode+** to enter and exit. Pressing **Ctrl+C** or **Esc** to leave Insert mode in Vim or Neovim keeps Zen Mode+ active.
