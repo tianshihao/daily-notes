@@ -16,12 +16,19 @@ async function listRemotes(git: SimpleGit): Promise<string[]> {
   return (await git.raw("remote")).trimEnd().split("\n").filter(Boolean);
 }
 
-function notebookPathspec(notebook: string, protectedFile?: string): string[] {
+function notebookPathspec(notebook: string, protectedFile?: string) {
   const file = protectedFile && relative(notebook, protectedFile);
   if (!file || file === ".." || file.startsWith(".." + sep) || isAbsolute(file)) {
-    return ["."];
+    return { paths: ["."], addPaths: ["."] };
   }
-  return [".", `:(exclude,literal)${file.split(sep).join("/")}`];
+  const name = file.split(sep).join("/");
+  // Git add checks even literal exclusions for ignored parent directories.
+  // Escape the first character to avoid that prefix check and quote all glob metacharacters.
+  const pattern = name.replace(/^.|[\\*?[]/gsu, "\\$&");
+  return {
+    paths: [".", `:(exclude,literal)${name}`],
+    addPaths: [".", `:(exclude,glob)${pattern}`],
+  };
 }
 
 async function hasNotebookChanges(git: SimpleGit, paths: string[]): Promise<boolean> {
@@ -222,12 +229,12 @@ export class GitRepository {
   }
 
   private async commitNotebook(git: SimpleGit, message: string): Promise<void> {
-    const paths = notebookPathspec(this.notebookPath, this.protectedSettingsFile?.());
+    const { paths, addPaths } = notebookPathspec(this.notebookPath, this.protectedSettingsFile?.());
     if (!(await hasNotebookChanges(git, paths))) {
       return;
     }
     this.lifetime.signal.throwIfAborted();
-    await git.raw("add", "-A", "--", ...paths);
+    await git.raw("add", "-A", "--", ...addPaths);
     const changes = await git.raw(
       "diff", "--cached", "--name-status", "--no-renames",
       "--relative", "-z", "--", ...paths

@@ -96,6 +96,44 @@ suite("Git repository", function () {
     assert.equal(git(repository, "show", "HEAD:notes/.vscode/settings.json"), "Restored");
   });
 
+  test("syncs new notes in Zen when Git ignores the settings directory", async () => {
+    const remote = addTestRemote(directory, repository);
+    const settings = path.join(repository, ".vscode", "settings.json");
+    fs.mkdirSync(path.dirname(settings));
+    fs.writeFileSync(path.join(repository, ".gitignore"), ".vscode\n");
+    fs.writeFileSync(settings, "Temporary\n");
+    fs.writeFileSync(path.join(repository, "earlier.md"), "Staged note\n");
+    git(repository, "add", "earlier.md");
+    fs.writeFileSync(path.join(repository, "new.md"), "New note\n");
+    gitRepository = new GitRepository(repository, undefined, () => settings);
+
+    await gitRepository.sync("Sync new note");
+
+    assert.equal(git(remote, "show", "main:earlier.md"), "Staged note");
+    assert.equal(git(remote, "show", "main:new.md"), "New note");
+    assert.equal(git(remote, "ls-tree", "main", ".vscode"), "");
+    assert.equal(git(repository, "status", "--porcelain"), "");
+    assert.equal(fs.readFileSync(settings, "utf8"), "Temporary\n");
+  });
+
+  test("keeps staged settings under an ignored directory intact during Zen", async () => {
+    const settings = path.join(notebook, ".vscode", "settings.json");
+    fs.mkdirSync(path.dirname(settings));
+    fs.writeFileSync(path.join(notebook, ".gitignore"), ".vscode/\n");
+    fs.writeFileSync(settings, "Staged\n");
+    git(notebook, "add", "-f", ".vscode/settings.json");
+    fs.writeFileSync(settings, "Temporary\n");
+    fs.writeFileSync(note, "Updated note\n");
+    gitRepository = new GitRepository(notebook, undefined, () => settings);
+
+    await gitRepository.commit("Update note");
+
+    assert.equal(git(repository, "show", "HEAD:notes/today.md"), "Updated note");
+    assert.equal(git(repository, "ls-tree", "HEAD", "notes/.vscode"), "");
+    assert.equal(git(repository, "show", ":notes/.vscode/settings.json"), "Staged");
+    assert.equal(fs.readFileSync(settings, "utf8"), "Temporary\n");
+  });
+
   test("sync excludes only the literal workspace path inside the notebook", async () => {
     const remote = addTestRemote(directory, repository);
     const name = "notes [1].code-workspace";
