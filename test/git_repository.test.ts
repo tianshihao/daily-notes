@@ -96,6 +96,60 @@ suite("Git repository", function () {
     assert.equal(git(repository, "show", "HEAD:notes/.vscode/settings.json"), "Restored");
   });
 
+  test("commits new files beside Zen settings in a nested notebook", async () => {
+    const settings = path.join(notebook, ".vscode", "settings.json");
+    fs.mkdirSync(path.dirname(settings));
+    fs.writeFileSync(settings, "Temporary\n");
+    fs.writeFileSync(path.join(notebook, ".vscode", "tasks.json"), "Tasks\n");
+    fs.writeFileSync(note, "Updated\n");
+    gitRepository = new GitRepository(notebook, undefined, () => settings);
+
+    await gitRepository.commit("Update notebook in Zen");
+
+    assert.equal(git(notebook, "ls-files", ".vscode"), ".vscode/tasks.json");
+    assert.equal(git(repository, "show", "HEAD:notes/.vscode/tasks.json"), "Tasks");
+    assert.equal(git(repository, "show", "HEAD:notes/today.md"), "Updated");
+  });
+
+  test("preserves a staged workspace under an ignored Unicode directory in Zen", async () => {
+    const name = "中文/写作 [1].code-workspace";
+    const workspace = path.join(notebook, name);
+    fs.mkdirSync(path.dirname(workspace));
+    fs.writeFileSync(path.join(notebook, ".gitignore"), "中文/\n");
+    fs.writeFileSync(workspace, "Staged\n");
+    git(notebook, "add", "-f", "--", `:(literal)${name}`);
+    fs.writeFileSync(workspace, "Temporary\n");
+    fs.unlinkSync(note);
+    fs.writeFileSync(path.join(notebook, "-笔记 [1].md"), "New\n");
+    gitRepository = new GitRepository(notebook, undefined, () => workspace);
+
+    await gitRepository.commit("Replace note");
+
+    assert.equal(git(repository, "show", `:notes/${name}`), "Staged");
+    assert.equal(git(repository, "ls-tree", "HEAD", "notes/中文", "notes/today.md"), "");
+    assert.equal(git(repository, "show", "HEAD:notes/-笔记 [1].md"), "New");
+    assert.equal(fs.readFileSync(workspace, "utf8"), "Temporary\n");
+  });
+
+  test("commits a first batch of notes larger than a Windows command line in Zen", async () => {
+    const fresh = path.join(directory, "empty");
+    const settings = path.join(fresh, ".vscode", "settings.json");
+    fs.mkdirSync(path.dirname(settings), { recursive: true });
+    initTestRepository(fresh);
+    fs.writeFileSync(settings, "Temporary\n");
+    const names = Array.from({ length: 350 }, (_, i) => `note ${i} ${"a".repeat(90)}.md`);
+    for (const name of names) {
+      fs.writeFileSync(path.join(fresh, name), "New note\n");
+    }
+    gitRepository = new GitRepository(fresh, undefined, () => settings);
+
+    await gitRepository.commit("Initial notes");
+
+    const tree = git(fresh, "ls-tree", "-r", "--name-only", "HEAD");
+    assert.deepEqual(tree.split("\n").sort(), names.sort());
+    assert.equal(git(fresh, "ls-files", ".vscode"), "");
+  });
+
   test("syncs new notes in Zen when Git ignores the settings directory", async () => {
     const remote = addTestRemote(directory, repository);
     const settings = path.join(repository, ".vscode", "settings.json");

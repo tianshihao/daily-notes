@@ -16,31 +16,51 @@ async function listRemotes(git: SimpleGit): Promise<string[]> {
   return (await git.raw("remote")).trimEnd().split("\n").filter(Boolean);
 }
 
-function notebookPathspec(notebook: string, protectedFile?: string) {
+function notebookPathspec(notebook: string, protectedFile?: string): string[] {
   const file = protectedFile && relative(notebook, protectedFile);
   if (!file || file === ".." || file.startsWith(".." + sep) || isAbsolute(file)) {
-    return { paths: ["."], addPaths: ["."] };
+    return ["."];
   }
-  const name = file.split(sep).join("/");
-  // Git add checks even literal exclusions for ignored parent directories.
-  // Escape the first character to avoid that prefix check and quote all glob metacharacters.
-  const pattern = name.replace(/^.|[\\*?[]/gsu, "\\$&");
-  return {
-    paths: [".", `:(exclude,literal)${name}`],
-    addPaths: [".", `:(exclude,glob)${pattern}`],
-  };
+  return [".", `:(exclude,literal)${file.split(sep).join("/")}`];
 }
 
-async function hasNotebookChanges(git: SimpleGit, paths: string[]): Promise<boolean> {
+async function notebookStatus(git: SimpleGit, paths: string[]): Promise<string[]> {
   const options = ["--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths];
+  // Report renames as separate records so each NUL-delimited entry has just one path.
+  const flags = ["--branch", "--no-ahead-behind", "--no-renames"];
   // A branch header avoids simple-git's extra wait when a command produces no output.
-  const status = await git.raw("status", "--branch", "--no-ahead-behind", ...options).catch((error: unknown) => {
-    if (!(error instanceof Error) || !error.message.includes("no-ahead-behind")) {
+  const status = await git.raw("status", ...flags, ...options).catch((error: unknown) => {
+    if (!(error instanceof Error) || !/no-ahead-behind|no-renames/.test(error.message)) {
       throw error;
     }
-    return git.raw("status", ...options);
+    return git.raw("-c", "diff.renames=false", "-c", "status.renames=false", "status", ...options);
   });
-  return status.length > 0 && (!status.startsWith("## ") || status.indexOf("\0") !== status.length - 1);
+  return status.split("\0").filter(entry => entry && !entry.startsWith("## "));
+}
+
+function* newFileBatches(status: string[]): Generator<string[]> {
+  // Leave room for the executable and flags in the Windows command line.
+  const maxBytes = 24 * 1024;
+  let batch: string[] = [];
+  let size = 0;
+  for (const entry of status) {
+    if (!entry.startsWith("?? ")) {
+      continue;
+    }
+    // Porcelain paths are relative to the repository root, even in nested notebooks.
+    const spec = `:(top,literal)${entry.slice(3)}`;
+    const bytes = Buffer.byteLength(spec) + 3; // Separator and optional quotes.
+    if (batch.length && size + bytes > maxBytes) {
+      yield batch;
+      batch = [];
+      size = 0;
+    }
+    batch.push(spec);
+    size += bytes;
+  }
+  if (batch.length) {
+    yield batch;
+  }
 }
 
 async function syncRemotes(git: SimpleGit, name: string) {
@@ -228,13 +248,31 @@ export class GitRepository {
     return result;
   }
 
+  private async stageNotebook(git: SimpleGit, paths: string[], status: string[]): Promise<void> {
+    if (paths.length === 1) {
+      await git.raw("add", "-A", "--", ".");
+      return;
+    }
+
+    // With an exclusion, add -A can reject an ignored parent such as .vscode.
+    // Update tracked files separately and add only the new paths selected by status.
+    if (status.some(entry => !entry.startsWith("?? ") && entry[1] !== " ")) {
+      await git.raw("add", "-u", "--", ...paths);
+    }
+    for (const batch of newFileBatches(status)) {
+      this.lifetime.signal.throwIfAborted();
+      await git.raw("add", "--", ...batch);
+    }
+  }
+
   private async commitNotebook(git: SimpleGit, message: string): Promise<void> {
-    const { paths, addPaths } = notebookPathspec(this.notebookPath, this.protectedSettingsFile?.());
-    if (!(await hasNotebookChanges(git, paths))) {
+    const paths = notebookPathspec(this.notebookPath, this.protectedSettingsFile?.());
+    const status = await notebookStatus(git, paths);
+    if (!status.length) {
       return;
     }
     this.lifetime.signal.throwIfAborted();
-    await git.raw("add", "-A", "--", ...addPaths);
+    await this.stageNotebook(git, paths, status);
     const changes = await git.raw(
       "diff", "--cached", "--name-status", "--no-renames",
       "--relative", "-z", "--", ...paths
