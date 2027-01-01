@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.8 (2027-01-01)
+
+- Fix an invalid `/.vscode` path that could block commits and syncs in Zen Mode+ on Windows.
+- Keep temporary Zen Mode+ settings out of Git when the workspace file is in an ignored folder.
+  Previously staged settings stay intact.
+
 ## 1.0.7 (2026-12-27)
 
 - Fix Git commits and syncs in Zen Mode+ when Git ignores the `.vscode` directory. Temporary editor settings stay out of commits, and previously staged settings remain intact.
